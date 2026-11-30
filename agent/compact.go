@@ -231,7 +231,13 @@ func (c *SummaryCompactor) summarize(ctx context.Context, system string, h Hando
 	if strings.TrimSpace(resp.Text) == "" {
 		// Offered record_memory, a model may answer with the call alone and
 		// stop on tool use; ask again with no tool so it can only write.
-		retry, err := c.Client.Complete(ctx, CompletionRequest{System: HandoffInstruction, Messages: req.Messages})
+		retryReq := CompletionRequest{System: HandoffInstruction, Messages: req.Messages}
+		if cutByLength(resp) {
+			// A provider's default max_tokens can be spent entirely on a
+			// reasoning model's thinking, leaving no room for the handoff.
+			retryReq.MaxTokens = handoffRetryMaxTokens
+		}
+		retry, err := c.Client.Complete(ctx, retryReq)
 		if err != nil {
 			return "", nil, usage, fmt.Errorf("summarise transcript: %w", err)
 		}
@@ -239,7 +245,7 @@ func (c *SummaryCompactor) summarize(ctx context.Context, system string, h Hando
 		resp = retry
 	}
 	if strings.TrimSpace(resp.Text) == "" {
-		return "", nil, usage, fmt.Errorf("summarise transcript: model returned nothing")
+		return "", nil, usage, fmt.Errorf("summarise transcript: %s", emptyAnswerReason(resp))
 	}
 	return resp.Text, mem, usage, nil
 }
@@ -307,4 +313,18 @@ func truncateForSummary(s string, limit int) string {
 	}
 	cut, _ := TruncateMiddle(s, limit)
 	return cut
+}
+
+const handoffRetryMaxTokens = 32_768
+
+func cutByLength(resp CompletionResponse) bool {
+	return resp.StopReason == "length" || resp.StopReason == "max_tokens"
+}
+
+func emptyAnswerReason(resp CompletionResponse) string {
+	reason := fmt.Sprintf("model returned no text (finish_reason=%q, %d output tokens", resp.StopReason, resp.Usage.Output)
+	if resp.Reasoning != "" {
+		reason += fmt.Sprintf(", %d chars of reasoning only", len(resp.Reasoning))
+	}
+	return reason + ")"
 }
