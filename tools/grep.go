@@ -70,6 +70,8 @@ func (t *grepTool) Description() string {
 
 func (t *grepTool) InputSchema() any { return grepArgs{} }
 
+const maxPatternAlternatives = 12
+
 func (t *grepTool) Execute(ctx context.Context, raw json.RawMessage) (agent.ToolResult, error) {
 	var args grepArgs
 	if err := json.Unmarshal(raw, &args); err != nil {
@@ -77,6 +79,9 @@ func (t *grepTool) Execute(ctx context.Context, raw json.RawMessage) (agent.Tool
 	}
 	if args.Pattern == "" {
 		return failure("pattern is required")
+	}
+	if n := strings.Count(args.Pattern, "|") + 1; n > maxPatternAlternatives {
+		return failure("this pattern lists %d alternatives; search for the two or three words most likely to appear in the code, then refine from what you find", n)
 	}
 
 	searchPath, err := resolveWithinRoot(t.cfg.Root, args.Path, t.cfg.Roots...)
