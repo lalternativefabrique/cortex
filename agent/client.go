@@ -66,6 +66,9 @@ type Provider struct {
 	Timeout         time.Duration
 	// MaxRetries bounds retries on 429 and 5xx. Zero means defaultMaxRetries.
 	MaxRetries int
+	// OnRetry is told each wait before a call is sent again, so a person
+	// watching sees why the agent is quiet.
+	OnRetry    func(wait time.Duration, cause error)
 	HTTPClient *http.Client
 }
 
@@ -211,26 +214,38 @@ func (c *httpClient) Complete(ctx context.Context, req CompletionRequest) (Compl
 		return CompletionResponse{}, fmt.Errorf("marshal request: %w", err)
 	}
 
+	var resp CompletionResponse
+	err = c.retrying(ctx, func() error {
+		resp, err = c.do(ctx, body)
+		return err
+	})
+	return resp, err
+}
+
+func (c *httpClient) retrying(ctx context.Context, call func() error) error {
 	var lastErr error
 	for attempt := 0; attempt <= c.provider.MaxRetries; attempt++ {
 		if attempt > 0 {
 			delay := backoff(attempt, lastErr)
+			if c.provider.OnRetry != nil {
+				c.provider.OnRetry(delay, lastErr)
+			}
 			select {
 			case <-ctx.Done():
-				return CompletionResponse{}, ctx.Err()
+				return ctx.Err()
 			case <-time.After(delay):
 			}
 		}
-		resp, err := c.do(ctx, body)
+		err := call()
 		if err == nil {
-			return resp, nil
+			return nil
 		}
 		lastErr = err
 		if !isRetryable(err) {
-			return CompletionResponse{}, err
+			return err
 		}
 	}
-	return CompletionResponse{}, fmt.Errorf("after %d retries: %w", c.provider.MaxRetries, lastErr)
+	return fmt.Errorf("after %d retries: %w", c.provider.MaxRetries, lastErr)
 }
 
 // wireRole maps a Role to what the provider accepts. RoleMemory is an

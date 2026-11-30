@@ -62,9 +62,24 @@ func (c *httpClient) CompleteStream(ctx context.Context, req CompletionRequest, 
 		return CompletionResponse{}, fmt.Errorf("marshal request: %w", err)
 	}
 
+	var resp *http.Response
+	err = c.retrying(ctx, func() error {
+		resp, err = c.openStream(ctx, body)
+		return err
+	})
+	if err != nil {
+		return CompletionResponse{}, err
+	}
+	defer resp.Body.Close()
+	return readSSE(resp.Body, onDelta)
+}
+
+// openStream stops at the response status: a stream that has started
+// emitting text is never sent again, or the caller would see it twice.
+func (c *httpClient) openStream(ctx context.Context, body []byte) (*http.Response, error) {
 	httpReq, err := http.NewRequestWithContext(ctx, http.MethodPost, c.endpoint, bytes.NewReader(body))
 	if err != nil {
-		return CompletionResponse{}, fmt.Errorf("build request: %w", err)
+		return nil, fmt.Errorf("build request: %w", err)
 	}
 	httpReq.Header.Set("Content-Type", "application/json")
 	httpReq.Header.Set("Accept", "text/event-stream")
@@ -77,17 +92,15 @@ func (c *httpClient) CompleteStream(ctx context.Context, req CompletionRequest, 
 
 	resp, err := c.http.Do(httpReq)
 	if err != nil {
-		return CompletionResponse{}, &transportError{err: err}
+		return nil, &transportError{err: err}
 	}
-	defer resp.Body.Close()
-
 	if resp.StatusCode != http.StatusOK {
+		defer resp.Body.Close()
 		raw := make([]byte, 4096)
 		n, _ := resp.Body.Read(raw)
-		return CompletionResponse{}, statusError(resp, raw[:n], c.provider.APIKey != "")
+		return nil, statusError(resp, raw[:n], c.provider.APIKey != "")
 	}
-
-	return readSSE(resp.Body, onDelta)
+	return resp, nil
 }
 
 type accumulatingCall struct {
