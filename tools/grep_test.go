@@ -25,6 +25,20 @@ func TestGrepFindsMatchesWithLineNumbers(t *testing.T) {
 	}
 }
 
+func TestGrepSendsBackAPatternListingEverySynonym(t *testing.T) {
+	root := t.TempDir()
+	writeTemp(t, root, "skills.go", "package skills\n")
+	pattern := strings.Repeat("skill|", maxPatternAlternatives) + "skills"
+
+	out := run(t, NewGrep(GrepConfig{Root: root}), map[string]any{"pattern": pattern})
+	if !strings.Contains(out, "alternatives") || strings.Contains(out, "skills.go") {
+		t.Fatalf("a sprawling pattern ran instead of being sent back: %q", out)
+	}
+	if out := run(t, NewGrep(GrepConfig{Root: root}), map[string]any{"pattern": "skill|skills"}); !strings.Contains(out, "skills.go") {
+		t.Fatalf("a short alternation was refused: %q", out)
+	}
+}
+
 func TestGrepFindsMatchesWithoutRipgrep(t *testing.T) {
 	withoutRipgrep(t)
 	root := t.TempDir()
