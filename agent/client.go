@@ -33,6 +33,8 @@ type CompletionRequest struct {
 	// server constrains its output to that call, which a model that ignores
 	// an instruction to call it cannot escape.
 	ForceTool string
+	// MaxTokens overrides Provider.MaxTokens for this call when non-zero.
+	MaxTokens int
 }
 
 // CompletionResponse is a single model turn.
@@ -307,6 +309,9 @@ func (c *httpClient) buildPayload(req CompletionRequest) (wireRequest, error) {
 		Temperature: c.provider.Temperature,
 		MaxTokens:   c.provider.MaxTokens,
 		Stream:      false,
+	}
+	if req.MaxTokens > 0 {
+		out.MaxTokens = req.MaxTokens
 	}
 	if req.ForceTool != "" && slices.ContainsFunc(req.Tools, func(t Tool) bool { return t.Name() == req.ForceTool }) {
 		out.ToolChoice = &wireChoice{Type: "function", Function: wireChoiceFunction{Name: req.ForceTool}}

@@ -25,3 +25,14 @@ func TestAForcedToolIsSentOnlyWhenOffered(t *testing.T) {
 		t.Fatal("a tool that is not offered cannot be forced")
 	}
 }
+
+func TestARequestMaxTokensOverridesTheProvidersOnly(t *testing.T) {
+	c := &httpClient{provider: Provider{Model: "m", MaxTokens: 1024}}
+	msgs := []Message{{Role: RoleUser, Content: "hi"}}
+	if p, _ := c.buildPayload(CompletionRequest{Messages: msgs}); p.MaxTokens != 1024 {
+		t.Fatalf("max_tokens = %d, want the provider's 1024", p.MaxTokens)
+	}
+	if p, _ := c.buildPayload(CompletionRequest{Messages: msgs, MaxTokens: 32_768}); p.MaxTokens != 32_768 {
+		t.Fatalf("max_tokens = %d, want the request's 32768", p.MaxTokens)
+	}
+}

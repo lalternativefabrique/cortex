@@ -234,3 +234,28 @@ func TestSummaryCompactorRetriesWithoutToolsWhenModelOnlyRecordsMemory(t *testin
 		t.Fatal("the retried summary is missing from the compacted history")
 	}
 }
+
+func TestSummaryCompactorRetriesWithRoomWhenReasoningSpentTheBudget(t *testing.T) {
+	thoughtOnly := CompletionResponse{Reasoning: "let me think", StopReason: "length", Usage: Usage{Output: 1024}}
+	client := &scriptedClient{responses: []CompletionResponse{thoughtOnly, {Text: "the summary"}}}
+	c := &SummaryCompactor{Client: client, KeepRecent: 2, KeepFirst: 1}
+	if _, _, _, err := c.Compact(context.Background(), "sys", longHistory(10)); err != nil {
+		t.Fatalf("compaction failed after a length-cut answer: %v", err)
+	}
+	if len(client.calls) != 2 || client.calls[1].MaxTokens != handoffRetryMaxTokens {
+		t.Fatalf("want one retry asking for %d tokens, got calls %+v", handoffRetryMaxTokens, client.calls)
+	}
+	if client.calls[0].MaxTokens != 0 {
+		t.Fatal("the first call must keep the provider's max_tokens")
+	}
+}
+
+func TestSummaryCompactorSaysWhyTheAnswerWasEmpty(t *testing.T) {
+	thoughtOnly := CompletionResponse{Reasoning: "thinking", StopReason: "length", Usage: Usage{Output: 1024}}
+	client := &scriptedClient{responses: []CompletionResponse{thoughtOnly, thoughtOnly}}
+	c := &SummaryCompactor{Client: client, KeepRecent: 2, KeepFirst: 1}
+	_, _, _, err := c.Compact(context.Background(), "sys", longHistory(10))
+	if err == nil || !strings.Contains(err.Error(), `finish_reason="length"`) || !strings.Contains(err.Error(), "reasoning only") {
+		t.Fatalf("error does not say why the answer was empty: %v", err)
+	}
+}
