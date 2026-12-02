@@ -3,6 +3,7 @@ package agent
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strings"
 )
@@ -115,10 +116,16 @@ func (c *SummaryCompactor) Handoff(ctx context.Context, system string, messages 
 		}
 	}
 	text, mem, usage, err := c.summarize(ctx, system, h, prior, transcript)
-	if err != nil {
+	if err != nil && !errors.Is(err, errNoSummary) {
 		return Handoff{}, nil, usage, err
 	}
 	written := parseModelSections(text)
+	if err != nil {
+		if prior != nil {
+			written = *prior
+		}
+		written.Notes = unsummarised(err, transcript)
+	}
 	written.Task, written.Instructions, written.Repo = h.Task, h.Instructions, h.Repo
 	written.Memory = h.Memory
 	if mem != nil {
@@ -194,28 +201,7 @@ func (c *SummaryCompactor) summarize(ctx context.Context, system string, h Hando
 		fmt.Fprintf(&b, "PREVIOUS HANDOFF (your sections supersede it; carry forward what still holds):\n\n%s\n", written.modelSections())
 	}
 	b.WriteString("TRANSCRIPT SINCE:\n\n")
-	calls := map[string]ToolCall{}
-	for _, m := range transcript {
-		switch m.Role {
-		case RoleUser:
-			fmt.Fprintf(&b, "USER: %s\n\n", m.Content)
-		case RoleAssistant:
-			if m.Content != "" {
-				fmt.Fprintf(&b, "ASSISTANT: %s\n", m.Content)
-			}
-			for _, tc := range m.ToolCalls {
-				calls[tc.ID] = tc
-				fmt.Fprintf(&b, "CALLED %s(%s)\n", tc.Name, truncateForSummary(string(tc.Arguments), maxSummaryOther))
-			}
-			b.WriteByte('\n')
-		case RoleTool:
-			limit := maxSummaryOther
-			if failedOrVerified(calls[m.ToolCallID], m.Content) {
-				limit = maxSummaryFailed
-			}
-			fmt.Fprintf(&b, "RESULT: %s\n\n", truncateForSummary(m.Content, limit))
-		}
-	}
+	b.WriteString(renderTranscript(transcript))
 
 	req := CompletionRequest{
 		System:   HandoffInstruction,
@@ -245,9 +231,59 @@ func (c *SummaryCompactor) summarize(ctx context.Context, system string, h Hando
 		resp = retry
 	}
 	if strings.TrimSpace(resp.Text) == "" {
-		return "", nil, usage, fmt.Errorf("summarise transcript: %s", emptyAnswerReason(resp))
+		return "", mem, usage, fmt.Errorf("summarise transcript: %w: %s", errNoSummary, emptyAnswerReason(resp))
 	}
 	return resp.Text, mem, usage, nil
+}
+
+func renderTranscript(transcript []Message) string {
+	var b strings.Builder
+	calls := map[string]ToolCall{}
+	for _, m := range transcript {
+		switch m.Role {
+		case RoleUser:
+			fmt.Fprintf(&b, "USER: %s\n\n", m.Content)
+		case RoleAssistant:
+			if m.Content != "" {
+				fmt.Fprintf(&b, "ASSISTANT: %s\n", m.Content)
+			}
+			for _, tc := range m.ToolCalls {
+				calls[tc.ID] = tc
+				fmt.Fprintf(&b, "CALLED %s(%s)\n", tc.Name, truncateForSummary(string(tc.Arguments), maxSummaryOther))
+			}
+			b.WriteByte('\n')
+		case RoleTool:
+			limit := maxSummaryOther
+			if failedOrVerified(calls[m.ToolCallID], m.Content) {
+				limit = maxSummaryFailed
+			}
+			fmt.Fprintf(&b, "RESULT: %s\n\n", truncateForSummary(m.Content, limit))
+		}
+	}
+	return b.String()
+}
+
+// errNoSummary is a model that answered the handoff request with no text,
+// even when asked again with no tool to call.
+var errNoSummary = errors.New("the model wrote no handoff")
+
+// maxUnsummarised bounds the transcript tail a handoff carries when the
+// model wrote none.
+const maxUnsummarised = 16 << 10
+
+// unsummarised is the handoff's notes when the model wrote none: failing the
+// turn would lose the work, while the end of the transcript, verbatim, lets
+// the next agent pick it up.
+func unsummarised(reason error, transcript []Message) string {
+	tail := renderTranscript(transcript)
+	if len(tail) > maxUnsummarised {
+		tail = tail[len(tail)-maxUnsummarised:]
+		if i := strings.IndexByte(tail, '\n'); i >= 0 {
+			tail = tail[i+1:]
+		}
+		tail = "[earlier transcript cut]\n\n" + tail
+	}
+	return fmt.Sprintf("No summary could be written (%v). The end of the work so far follows, verbatim:\n\n%s", reason, strings.TrimSpace(tail))
 }
 
 // failedOrVerified reports a tool result worth more of the summariser's
