@@ -12,6 +12,7 @@ import (
 	"context"
 	"embed"
 	"fmt"
+	"log/slog"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -38,7 +39,8 @@ func SystemPrompt() (string, error) {
 type Options struct {
 	Root string
 	// ConventionFiles are candidate names for the project's own instructions,
-	// tried in order. Zero value means DefaultConventionFiles.
+	// tried in order; the first present is the one used. Zero value means
+	// DefaultConventionFiles.
 	ConventionFiles []string
 	// Override replaces the embedded system prompt entirely when non-empty.
 	Override string
@@ -50,9 +52,14 @@ type Options struct {
 	NoMemory bool
 }
 
-// DefaultConventionFiles are the conventional names for per-project agent
-// instructions.
-var DefaultConventionFiles = []string{"AGENTS.md", "CLAUDE.md", ".ai/instructions.md"}
+// DefaultConventionFiles are the names of a project's agent instructions:
+// AGENTS.md, the cross-tool standard, and CLAUDE.md for a repository that
+// only has Claude Code's.
+var DefaultConventionFiles = []string{"AGENTS.md", "CLAUDE.md"}
+
+// ConventionBudget is the length past which an instructions file is too long
+// to be the always-loaded part of an agent's context.
+const ConventionBudget = 200
 
 // DefaultRecentSessions is how many past sessions Options.RecentSessions
 // summarises when a caller wants the section but has no opinion on size.
@@ -74,24 +81,25 @@ func System(opts Options) (string, error) {
 	if names == nil {
 		names = DefaultConventionFiles
 	}
-	found := readAll(opts.Root, names)
+	found, ok := firstPresent(opts.Root, names)
 
 	var b strings.Builder
 	b.WriteString(base)
 
-	if len(found) > 0 {
-		b.WriteString("\n\n## Project conventions\n\n")
-		b.WriteString("These come from the repository itself and take precedence over the general guidance above. Where two of them disagree, the longer and more specific one is usually the current one; say so rather than following the stale one silently.\n")
-		for _, f := range found {
-			fmt.Fprintf(&b, "\n--- %s ---\n\n%s\n", f.name, strings.TrimSpace(f.content))
+	if ok {
+		if lines := strings.Count(strings.TrimSpace(found.content), "\n") + 1; lines > ConventionBudget {
+			slog.Warn("promptctx: the project's instructions are longer than an always-loaded file should be", "file", found.name, "lines", lines, "budget", ConventionBudget)
 		}
+		b.WriteString("\n\n## Project conventions\n\n")
+		b.WriteString("These come from the repository itself and take precedence over the general guidance above.\n")
+		fmt.Fprintf(&b, "\n--- %s ---\n\n%s\n", found.name, strings.TrimSpace(found.content))
 		// The conventions are reference, and reference read last is mistaken
 		// for the task: asked whether it speaks French, an agent whose prompt
 		// ended on a list of deploy commands went on writing that list. What
 		// it is for comes after them, so the last thing read is the
 		// instruction.
 		b.WriteString("\n--- end of project conventions ---\n\n")
-		b.WriteString("Those files describe the repository. They are reference, not something to restate or continue — answer whatever is asked, and read them when the question calls for it.\n")
+		b.WriteString("That file describes the repository. It is reference, not something to restate or continue — answer whatever is asked, and read it when the question calls for it.\n")
 	}
 
 	if !opts.NoMemory {
@@ -100,7 +108,7 @@ func System(opts Options) (string, error) {
 		}
 	}
 
-	if len(found) == 0 && b.Len() == len(base) {
+	if !ok && b.Len() == len(base) {
 		return base, nil
 	}
 	return b.String(), nil
@@ -190,29 +198,16 @@ type conventionFile struct {
 	content string
 }
 
-// readAll returns every convention file present, not the first match.
-//
-// A repository often carries several — AGENTS.md for one tool, CLAUDE.md for
-// another — and they drift apart. Taking only the first silently hides the
-// others, including the one that happens to be current.
-func readAll(root string, names []string) []conventionFile {
-	var out []conventionFile
-	seen := map[string]struct{}{}
+// firstPresent is the first non-empty file of names under root: one source
+// of instructions, never two that drift apart and contradict each other.
+func firstPresent(root string, names []string) (conventionFile, bool) {
 	for _, n := range names {
 		b, err := os.ReadFile(filepath.Join(root, n))
-		if err != nil || len(b) == 0 {
-			continue
+		if err == nil && len(strings.TrimSpace(string(b))) > 0 {
+			return conventionFile{name: n, content: string(b)}, true
 		}
-		// A case-insensitive filesystem resolves AGENTS.md and agents.md to
-		// the same file; including it twice would double its weight.
-		key := strings.ToLower(n)
-		if _, dup := seen[key]; dup {
-			continue
-		}
-		seen[key] = struct{}{}
-		out = append(out, conventionFile{name: n, content: string(b)})
 	}
-	return out
+	return conventionFile{}, false
 }
 
 // branchName resolves the current branch, falling back to the symbolic ref

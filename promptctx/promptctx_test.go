@@ -2,6 +2,7 @@ package promptctx
 
 import (
 	"context"
+	"log/slog"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -46,36 +47,33 @@ func TestSystemAppendsProjectConventions(t *testing.T) {
 	}
 }
 
-func TestSystemMergesEveryConventionFile(t *testing.T) {
-	// A repository often carries several, and they drift. Taking only the
-	// first hides the others — including the one that is current.
+func TestSystemUsesAgentsMdOverClaudeMd(t *testing.T) {
 	root := t.TempDir()
 	os.WriteFile(filepath.Join(root, "AGENTS.md"), []byte("from agents"), 0o644)
+	os.WriteFile(filepath.Join(root, "CLAUDE.md"), []byte("from claude"), 0o644)
+	os.MkdirAll(filepath.Join(root, ".ai"), 0o755)
+	os.WriteFile(filepath.Join(root, ".ai", "instructions.md"), []byte("from ai"), 0o644)
+
+	got, err := System(Options{Root: root})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(got, "from agents") || strings.Contains(got, "from claude") || strings.Contains(got, "from ai") {
+		t.Fatalf("only AGENTS.md should be loaded: %q", got)
+	}
+}
+
+func TestSystemFallsBackToClaudeMd(t *testing.T) {
+	root := t.TempDir()
+	os.WriteFile(filepath.Join(root, "AGENTS.md"), []byte("  \n"), 0o644)
 	os.WriteFile(filepath.Join(root, "CLAUDE.md"), []byte("from claude"), 0o644)
 
 	got, err := System(Options{Root: root})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(got, "from agents") || !strings.Contains(got, "from claude") {
-		t.Fatalf("both files should be present: %q", got)
-	}
-	if !strings.Contains(got, "AGENTS.md") || !strings.Contains(got, "CLAUDE.md") {
-		t.Fatal("each block should say which file it came from, so a contradiction is attributable")
-	}
-}
-
-func TestSystemWarnsAboutContradictions(t *testing.T) {
-	root := t.TempDir()
-	os.WriteFile(filepath.Join(root, "AGENTS.md"), []byte("stale"), 0o644)
-	os.WriteFile(filepath.Join(root, "CLAUDE.md"), []byte("current"), 0o644)
-
-	got, err := System(Options{Root: root})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !strings.Contains(got, "disagree") {
-		t.Fatal("nothing tells the model what to do when two convention files contradict each other")
+	if !strings.Contains(got, "from claude") || !strings.Contains(got, "--- CLAUDE.md ---") {
+		t.Fatalf("CLAUDE.md should stand in for an empty AGENTS.md: %q", got)
 	}
 }
 
@@ -286,5 +284,20 @@ func TestGitStateReportsTheBranchAgainstItsBase(t *testing.T) {
 func TestGitStateRefusesADirectoryOutsideGit(t *testing.T) {
 	if _, err := (GitState{Root: t.TempDir()}).State(context.Background()); err == nil {
 		t.Fatal("a directory outside git reported a repository state")
+	}
+}
+
+func TestSystemWarnsWhenTheInstructionsAreTooLong(t *testing.T) {
+	root := t.TempDir()
+	os.WriteFile(filepath.Join(root, "AGENTS.md"), []byte(strings.Repeat("rule\n", ConventionBudget+1)), 0o644)
+	var logged strings.Builder
+	defer slog.SetDefault(slog.Default())
+	slog.SetDefault(slog.New(slog.NewTextHandler(&logged, nil)))
+
+	if _, err := System(Options{Root: root}); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(logged.String(), "AGENTS.md") || !strings.Contains(logged.String(), "lines=201") {
+		t.Fatalf("a long instructions file goes unreported: %q", logged.String())
 	}
 }
