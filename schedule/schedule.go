@@ -8,6 +8,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/lalternativefabrique/cortex/appdir"
 	"os"
 	"path/filepath"
 	"sort"
@@ -114,7 +115,7 @@ func DefaultPath() (string, error) {
 		}
 		base = filepath.Join(home, ".config")
 	}
-	return filepath.Join(base, "skode", "schedule.yaml"), nil
+	return filepath.Join(base, appdir.Name(), "schedule.yaml"), nil
 }
 
 // FileStore keeps the tasks in one YAML file, a list of tasks, read on

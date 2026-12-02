@@ -21,7 +21,7 @@ func writeYAML(t *testing.T, path, content string) {
 func TestLoadConfigMergesUserAndRepo(t *testing.T) {
 	cfgDir := t.TempDir()
 	t.Setenv("XDG_CONFIG_HOME", cfgDir)
-	writeYAML(t, filepath.Join(cfgDir, "skode", "mcp.yaml"),
+	writeYAML(t, filepath.Join(cfgDir, "cortex", "mcp.yaml"),
 		"servers:\n  - name: github\n    command: mcp-github\n")
 
 	root := t.TempDir()

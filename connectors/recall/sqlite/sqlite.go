@@ -6,6 +6,7 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"github.com/lalternativefabrique/cortex/appdir"
 	"os"
 	"path/filepath"
 	"strings"
@@ -28,7 +29,7 @@ func DefaultPath() (string, error) {
 		}
 		base = filepath.Join(home, ".local", "state")
 	}
-	dir := filepath.Join(base, "skode")
+	dir := filepath.Join(base, appdir.Name())
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return "", fmt.Errorf("create state directory: %w", err)
 	}

@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/lalternativefabrique/cortex/appdir"
 	"hash/fnv"
 	"os"
 	"path/filepath"
@@ -25,7 +26,7 @@ func Dir() (string, error) {
 		}
 		base = filepath.Join(home, ".local", "state")
 	}
-	dir := filepath.Join(base, "skode", "profile")
+	dir := filepath.Join(base, appdir.Name(), "profile")
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return "", fmt.Errorf("create profile directory: %w", err)
 	}

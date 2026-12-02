@@ -3,6 +3,7 @@ package mcp
 import (
 	"context"
 	"fmt"
+	"github.com/lalternativefabrique/cortex/appdir"
 	"os"
 	"path/filepath"
 
@@ -44,13 +45,13 @@ func LoadConfig(root string, trustRepo bool) (Config, error) {
 
 func userConfigPath() (string, error) {
 	if dir := os.Getenv("XDG_CONFIG_HOME"); dir != "" {
-		return filepath.Join(dir, "skode", "mcp.yaml"), nil
+		return filepath.Join(dir, appdir.Name(), "mcp.yaml"), nil
 	}
 	home, err := os.UserHomeDir()
 	if err != nil {
 		return "", err
 	}
-	return filepath.Join(home, ".config", "skode", "mcp.yaml"), nil
+	return filepath.Join(home, ".config", appdir.Name(), "mcp.yaml"), nil
 }
 
 // ReadConfigFile reads one server list, for a host whose configuration names
