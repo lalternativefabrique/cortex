@@ -4,6 +4,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
+	"github.com/lalternativefabrique/cortex/appdir"
 	"os"
 	"path/filepath"
 	"sort"
@@ -22,7 +23,7 @@ func spillDir() (string, error) {
 		}
 		base = filepath.Join(home, ".local", "state")
 	}
-	dir := filepath.Join(base, "skode", "output")
+	dir := filepath.Join(base, appdir.Name(), "output")
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return "", err
 	}

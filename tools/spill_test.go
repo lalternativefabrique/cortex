@@ -31,7 +31,7 @@ func TestSameOutputSpillsOnce(t *testing.T) {
 	if first != second {
 		t.Fatalf("%q and %q, want one file for one output", first, second)
 	}
-	entries, _ := os.ReadDir(filepath.Join(dir, "skode", "output"))
+	entries, _ := os.ReadDir(filepath.Join(dir, "cortex", "output"))
 	if len(entries) != 1 {
 		t.Fatalf("%d files, want 1", len(entries))
 	}
@@ -45,7 +45,7 @@ func TestSpillStaysOutOfTheWorkspace(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(path, filepath.Join("skode", "output")) {
+	if !strings.Contains(path, filepath.Join("cortex", "output")) {
 		t.Fatalf("path = %q, want it under the state directory", path)
 	}
 }
@@ -57,7 +57,7 @@ func TestShortOutputIsNotSpilled(t *testing.T) {
 	if got := tool.fit("short"); got != "short" {
 		t.Fatalf("fit = %q, want it untouched", got)
 	}
-	if _, err := os.Stat(filepath.Join(dir, "skode", "output")); !os.IsNotExist(err) {
+	if _, err := os.Stat(filepath.Join(dir, "cortex", "output")); !os.IsNotExist(err) {
 		t.Fatal("output that fits was written to disk anyway")
 	}
 }
@@ -94,7 +94,7 @@ func TestSpillDirectoryIsBounded(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	entries, err := os.ReadDir(filepath.Join(dir, "skode", "output"))
+	entries, err := os.ReadDir(filepath.Join(dir, "cortex", "output"))
 	if err != nil {
 		t.Fatal(err)
 	}

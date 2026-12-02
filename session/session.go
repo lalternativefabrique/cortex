@@ -10,6 +10,7 @@ import (
 	"bufio"
 	"encoding/json"
 	"fmt"
+	"github.com/lalternativefabrique/cortex/appdir"
 	"os"
 	"path/filepath"
 	"sort"
@@ -72,7 +73,7 @@ func Dir() (string, error) {
 		}
 		base = filepath.Join(home, ".local", "state")
 	}
-	dir := filepath.Join(base, "skode", "sessions")
+	dir := filepath.Join(base, appdir.Name(), "sessions")
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return "", fmt.Errorf("create session directory: %w", err)
 	}

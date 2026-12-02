@@ -186,7 +186,7 @@ func TestDirIsUnderXDGStateHome(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := filepath.Join(base, "skode", "memory")
+	want := filepath.Join(base, "cortex", "memory")
 	if dir != want {
 		t.Fatalf("Dir() = %q, want %q", dir, want)
 	}

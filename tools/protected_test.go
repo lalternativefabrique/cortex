@@ -56,7 +56,7 @@ func TestGatedApproverRefusesShellWritesToProtectedPaths(t *testing.T) {
 		"ls && sed -i s/ask/allow/ .ai/settings.local.yaml",
 		"cp evil.yaml .ai/mcp.yaml",
 		"echo key >> ~/.ssh/authorized_keys",
-		"tee $HOME/.config/skode/settings.yaml < x",
+		"tee $HOME/.config/cortex/settings.yaml < x",
 	} {
 		if d, err := g.Approve(context.Background(), Request{Tool: "bash", Action: line}); d != Deny || err != RefusedProtected {
 			t.Errorf("%q: got %v %v, want a protected refusal", line, d, err)

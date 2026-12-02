@@ -12,6 +12,7 @@ import (
 	"bufio"
 	"encoding/json"
 	"fmt"
+	"github.com/lalternativefabrique/cortex/appdir"
 	"hash/fnv"
 	"os"
 	"os/exec"
@@ -61,7 +62,7 @@ func Dir() (string, error) {
 		}
 		base = filepath.Join(home, ".local", "state")
 	}
-	dir := filepath.Join(base, "skode", "memory")
+	dir := filepath.Join(base, appdir.Name(), "memory")
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return "", fmt.Errorf("create memory directory: %w", err)
 	}

@@ -69,7 +69,7 @@ func TestLoadToleratesTruncatedFinalLine(t *testing.T) {
 	store.Close()
 
 	// Simulate a run killed mid-write.
-	path := filepath.Join(dir, "skode", "sessions", id+".jsonl")
+	path := filepath.Join(dir, "cortex", "sessions", id+".jsonl")
 	f, err := os.OpenFile(path, os.O_APPEND|os.O_WRONLY, 0o600)
 	if err != nil {
 		t.Fatal(err)
@@ -115,7 +115,7 @@ func TestReopenAppendsToExistingSession(t *testing.T) {
 	store.Append(agent.Message{Role: agent.RoleUser, Content: "first"})
 	store.Close()
 
-	path := filepath.Join(dir, "skode", "sessions", id+".jsonl")
+	path := filepath.Join(dir, "cortex", "sessions", id+".jsonl")
 	again, err := Reopen(path)
 	if err != nil {
 		t.Fatal(err)
@@ -200,7 +200,7 @@ func TestSessionFileIsPrivate(t *testing.T) {
 	}
 	store.Close()
 
-	info, err := os.Stat(filepath.Join(dir, "skode", "sessions", id+".jsonl"))
+	info, err := os.Stat(filepath.Join(dir, "cortex", "sessions", id+".jsonl"))
 	if err != nil {
 		t.Fatal(err)
 	}

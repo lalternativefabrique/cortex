@@ -18,6 +18,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/lalternativefabrique/cortex/appdir"
 	"io"
 	"strings"
 	"time"
@@ -163,7 +164,7 @@ func (c *Client) handshake(ctx context.Context) error {
 	raw, err := c.call(ctx, "initialize", map[string]any{
 		"protocolVersion": ProtocolVersion,
 		"capabilities":    map[string]any{},
-		"clientInfo":      map[string]any{"name": "skode", "version": "0.1.0"},
+		"clientInfo":      map[string]any{"name": appdir.Name(), "version": "0.1.0"},
 	})
 	if err != nil {
 		return fmt.Errorf("mcp %s: initialize: %w", c.cfg.name, err)

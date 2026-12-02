@@ -9,6 +9,7 @@ package skills
 
 import (
 	"fmt"
+	"github.com/lalternativefabrique/cortex/appdir"
 	"os"
 	"path/filepath"
 	"sort"
@@ -70,9 +71,9 @@ func Load(root string) (Set, error) {
 func searchPaths(root string) []string {
 	var dirs []string
 	if base := os.Getenv("XDG_CONFIG_HOME"); base != "" {
-		dirs = append(dirs, filepath.Join(base, "skode", "skills"))
+		dirs = append(dirs, filepath.Join(base, appdir.Name(), "skills"))
 	} else if home, err := os.UserHomeDir(); err == nil {
-		dirs = append(dirs, filepath.Join(home, ".config", "skode", "skills"))
+		dirs = append(dirs, filepath.Join(home, ".config", appdir.Name(), "skills"))
 		// Skills already written for Claude Code work here as-is, so an
 		// operator does not maintain two copies.
 		dirs = append(dirs, filepath.Join(home, ".claude", "skills"))
@@ -110,7 +111,7 @@ func loadDir(dir string) (Set, error) {
 		if err != nil {
 			// One malformed skill must not hide the rest: the operator sees
 			// the complaint and keeps working.
-			fmt.Fprintf(os.Stderr, "skode: skipping skill %s: %v\n", path, err)
+			fmt.Fprintf(os.Stderr, "%s: skipping skill %s: %v\n", appdir.Name(), path, err)
 			continue
 		}
 		if s.Name == "" {
