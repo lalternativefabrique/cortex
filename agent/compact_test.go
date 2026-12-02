@@ -82,11 +82,15 @@ func TestSummaryCompactorDropsOrphanToolMessages(t *testing.T) {
 	}
 }
 
-func TestSummaryCompactorFailsWhenModelReturnsNothing(t *testing.T) {
+func TestSummaryCompactorNeverSilentlyErasesTheHistory(t *testing.T) {
 	client := &scriptedClient{responses: []CompletionResponse{{Text: "   "}, {Text: ""}}}
 	c := &SummaryCompactor{Client: client, KeepRecent: 2, KeepFirst: 1}
-	if _, _, _, err := c.Compact(context.Background(), "sys", longHistory(10)); err == nil {
-		t.Fatal("an empty summary was accepted, which would silently erase the history")
+	out, _, _, err := c.Compact(context.Background(), "sys", longHistory(10))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out[0].Content, "No summary could be written") || !strings.Contains(out[0].Content, "CALLED bash") {
+		t.Fatalf("an empty summary erased the history:\n%s", out[0].Content)
 	}
 }
 
@@ -254,8 +258,40 @@ func TestSummaryCompactorSaysWhyTheAnswerWasEmpty(t *testing.T) {
 	thoughtOnly := CompletionResponse{Reasoning: "thinking", StopReason: "length", Usage: Usage{Output: 1024}}
 	client := &scriptedClient{responses: []CompletionResponse{thoughtOnly, thoughtOnly}}
 	c := &SummaryCompactor{Client: client, KeepRecent: 2, KeepFirst: 1}
-	_, _, _, err := c.Compact(context.Background(), "sys", longHistory(10))
-	if err == nil || !strings.Contains(err.Error(), `finish_reason="length"`) || !strings.Contains(err.Error(), "reasoning only") {
-		t.Fatalf("error does not say why the answer was empty: %v", err)
+	out, _, _, err := c.Compact(context.Background(), "sys", longHistory(10))
+	if err != nil {
+		t.Fatalf("an empty summary failed the compaction: %v", err)
+	}
+	if !strings.Contains(out[0].Content, `finish_reason="length"`) || !strings.Contains(out[0].Content, "reasoning only") {
+		t.Fatalf("the handoff does not say why no summary was written:\n%s", out[0].Content)
+	}
+}
+
+func TestAModelThatOnlyCallsToolsStillHandsTheWorkOver(t *testing.T) {
+	callOnly := CompletionResponse{
+		ToolCalls: []ToolCall{{ID: "m", Name: "record_memory", Arguments: json.RawMessage(`{"facts":["the API is on port 4100"]}`)}},
+	}
+	client := &scriptedClient{responses: []CompletionResponse{callOnly, callOnly}}
+	c := &SummaryCompactor{Client: client, KeepRecent: 2, KeepFirst: 1}
+	out, mem, _, err := c.Compact(context.Background(), "sys", longHistory(10))
+	if err != nil {
+		t.Fatalf("a tool call with no text failed the turn: %v", err)
+	}
+	h := out[0].Handoff
+	if h == nil || h.Task != "fix the failing test in pkg/foo" {
+		t.Fatalf("the task did not survive: %+v", h)
+	}
+	if !strings.Contains(h.Notes, "No summary could be written") || !strings.Contains(h.Notes, "CALLED bash") || !strings.Contains(h.Notes, "output line") {
+		t.Fatalf("the notes do not carry the end of the work:\n%s", h.Notes)
+	}
+	if mem == nil || !strings.Contains(out[0].Content, "the API is on port 4100") {
+		t.Fatal("the memory recorded by the first answer was dropped")
+	}
+}
+
+func TestAnUnsummarisedHandoffKeepsOnlyTheEndOfALongTranscript(t *testing.T) {
+	notes := unsummarised(errNoSummary, longHistory(2000))
+	if len(notes) > maxUnsummarised+500 || !strings.Contains(notes, "[earlier transcript cut]") {
+		t.Fatalf("notes are %d bytes", len(notes))
 	}
 }
