@@ -129,6 +129,12 @@ func (h *Host) run(ctx context.Context, turn Turn, emit Emit) error {
 		}
 		upstream = declared.Provider
 		bounds = bounds.tightened(declared.MaxSteps, declared.MaxInputTokens)
+		if declared.ReasoningEffort != "" {
+			provider.ReasoningEffort = declared.ReasoningEffort
+		}
+		if declared.Temperature != nil {
+			provider.Temperature = declared.Temperature
+		}
 	}
 	if model, _ := meta[ModelKey].(string); strings.TrimSpace(model) != "" {
 		provider.Model = strings.TrimSpace(model)
@@ -147,11 +153,9 @@ func (h *Host) run(ctx context.Context, turn Turn, emit Emit) error {
 	if err != nil {
 		return end(a2a.TaskStateFailed, err.Error())
 	}
-	runCtx, stopRun := context.WithCancel(ctx)
-	defer stopRun()
 	var respond *respondTool
 	if hasSchema {
-		respond, err = newRespondTool(schema, stopRun)
+		respond, err = newRespondTool(schema)
 		if err != nil {
 			return end(a2a.TaskStateFailed, err.Error())
 		}
@@ -195,7 +199,7 @@ func (h *Host) run(ctx context.Context, turn Turn, emit Emit) error {
 	h.observe(ctx, log, person, turn, asked)
 	stream.learn = func() { h.learn(ctx, log, client, person) }
 
-	runWith := withAttacher(mcp.WithHeaders(runCtx, headers), stream)
+	runWith := withAttacher(mcp.WithHeaders(ctx, headers), stream)
 	res, err := runner.Run(runWith, history)
 	if respond != nil {
 		return h.endStructured(ctx, end, fail, stream, respond, runnerFor, bounds, runWith, conversation, asking, history, res, err)
@@ -561,6 +565,9 @@ func (h *Host) providerServing(ctx context.Context, p agent.Provider, upstream s
 	}
 	if other.ReasoningEffort == "" {
 		other.ReasoningEffort = p.ReasoningEffort
+	}
+	if other.Temperature == nil {
+		other.Temperature = p.Temperature
 	}
 	return other
 }

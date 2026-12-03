@@ -41,6 +41,9 @@ type Tool interface {
 type ToolResult struct {
 	Content  string
 	Metadata map[string]any
+	// Ends closes the run once this step's calls are answered: the tool
+	// delivered the turn's answer, so no further model call is made.
+	Ends bool
 }
 
 // Role identifies the author of a Message.

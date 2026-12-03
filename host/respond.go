@@ -21,7 +21,6 @@ import (
 type respondTool struct {
 	schema    json.RawMessage
 	validator *jsonschema.Schema
-	done      context.CancelFunc
 
 	mu     sync.Mutex
 	answer json.RawMessage
@@ -29,7 +28,7 @@ type respondTool struct {
 
 const respondName = "respond"
 
-func newRespondTool(schema map[string]any, done context.CancelFunc) (*respondTool, error) {
+func newRespondTool(schema map[string]any) (*respondTool, error) {
 	raw, err := json.Marshal(schema)
 	if err != nil {
 		return nil, fmt.Errorf("output schema: %w", err)
@@ -46,7 +45,7 @@ func newRespondTool(schema map[string]any, done context.CancelFunc) (*respondToo
 	if err != nil {
 		return nil, fmt.Errorf("output schema: %w", err)
 	}
-	return &respondTool{schema: raw, validator: validator, done: done}, nil
+	return &respondTool{schema: raw, validator: validator}, nil
 }
 
 func (t *respondTool) Name() string { return respondName }
@@ -71,8 +70,7 @@ func (t *respondTool) Execute(_ context.Context, args json.RawMessage) (agent.To
 	t.mu.Lock()
 	t.answer = append(json.RawMessage(nil), args...)
 	t.mu.Unlock()
-	t.done()
-	return agent.ToolResult{Content: "Answer recorded."}, nil
+	return agent.ToolResult{Content: "Answer recorded.", Ends: true}, nil
 }
 
 func (t *respondTool) recorded() (json.RawMessage, bool) {

@@ -416,7 +416,9 @@ func (r *Runner) run(ctx context.Context, messages []Message) (Result, error) {
 		previous = current
 
 		results := r.executeAll(ctx, resp.ToolCalls)
+		ended := false
 		for i, tc := range resp.ToolCalls {
+			ended = ended || results[i].ends
 			result.ToolCalls = append(result.ToolCalls, results[i].trace)
 			toolMsg := Message{
 				Role:       RoleTool,
@@ -429,6 +431,11 @@ func (r *Runner) run(ctx context.Context, messages []Message) (Result, error) {
 			if slices.Contains(r.cfg.SourceTools, tc.Name) && results[i].trace.Err == "" {
 				consulted = true
 			}
+		}
+		if ended {
+			result.Text = resp.Text
+			result.Messages = history
+			return result, nil
 		}
 	}
 
@@ -553,6 +560,7 @@ func (s calledSet) covers(next calledSet) bool {
 type toolOutcome struct {
 	content string
 	trace   ToolCallTrace
+	ends    bool
 }
 
 // executeAll runs the calls of one model turn concurrently and returns the
@@ -621,7 +629,9 @@ func (r *Runner) executeOne(ctx context.Context, call ToolCall) toolOutcome {
 	if truncated {
 		trace.Result = content
 	}
-	return finish(content, nil)
+	out := finish(content, nil)
+	out.ends = res.Ends
+	return out
 }
 
 // evict blanks tool results a later call has superseded. It runs before
