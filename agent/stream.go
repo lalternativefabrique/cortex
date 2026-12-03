@@ -50,6 +50,16 @@ type streamChunk struct {
 // arguments a few characters at a time in the next — so they are reassembled
 // by index and only surfaced once the stream ends.
 func (c *httpClient) CompleteStream(ctx context.Context, req CompletionRequest, onDelta func(string)) (CompletionResponse, error) {
+	var resp CompletionResponse
+	err := c.withFittedEffort(func() error {
+		var err error
+		resp, err = c.completeStream(ctx, req, onDelta)
+		return err
+	})
+	return resp, err
+}
+
+func (c *httpClient) completeStream(ctx context.Context, req CompletionRequest, onDelta func(string)) (CompletionResponse, error) {
 	payload, err := c.buildPayload(req)
 	if err != nil {
 		return CompletionResponse{}, err
