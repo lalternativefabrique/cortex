@@ -494,3 +494,32 @@ func TestABoundedRunDoesNotCloseUnlessAsked(t *testing.T) {
 		t.Fatalf("Closed = %v, calls = %d, want no closing call", res.Closed, len(client.calls))
 	}
 }
+
+type endingTool struct{ fakeTool }
+
+func (e *endingTool) Execute(ctx context.Context, args json.RawMessage) (ToolResult, error) {
+	res, err := e.fakeTool.Execute(ctx, args)
+	res.Ends = true
+	return res, err
+}
+
+func TestRunMakesNoModelCallAfterAToolEndsIt(t *testing.T) {
+	tool := &endingTool{fakeTool{name: "respond", result: "recorded"}}
+	client := &scriptedClient{responses: []CompletionResponse{
+		{ToolCalls: []ToolCall{{ID: "call-1", Name: "respond", Arguments: json.RawMessage(`{}`)}}},
+	}}
+	r, err := NewRunner(Config{Client: client, Tools: []Tool{tool}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	res, err := r.Run(context.Background(), []Message{{Role: RoleUser, Content: "go"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(client.calls) != 1 || res.Steps != 1 {
+		t.Fatalf("model calls = %d, steps = %d, want 1 and 1", len(client.calls), res.Steps)
+	}
+	if last := res.Messages[len(res.Messages)-1]; last.Role != RoleTool || last.ToolCallID != "call-1" {
+		t.Fatalf("last message = %+v, want the tool's answer to call-1", last)
+	}
+}

@@ -11,6 +11,8 @@ import (
 
 	"github.com/a2aproject/a2a-go/a2a"
 	"github.com/santhosh-tekuri/jsonschema/v6"
+
+	"github.com/lalternativefabrique/cortex/agent"
 )
 
 // Skill is one action an app declares for its agent (an A2A AgentSkill,
@@ -36,9 +38,13 @@ type Skill struct {
 	// MaxSteps and MaxInputTokens bound one run of this skill, when the
 	// app knows its task better than the agent's defaults: a synthesis has
 	// no business spending what a coding task does. Zero uses the agent's.
-	MaxSteps       int               `json:"max_steps,omitempty"`
-	MaxInputTokens int               `json:"max_input_tokens,omitempty"`
-	Examples       []json.RawMessage `json:"examples,omitempty"`
+	MaxSteps       int `json:"max_steps,omitempty"`
+	MaxInputTokens int `json:"max_input_tokens,omitempty"`
+	// ReasoningEffort and Temperature tune this skill's model calls; empty
+	// uses the agent's. A run may still ask for another effort.
+	ReasoningEffort string            `json:"reasoning_effort,omitempty"`
+	Temperature     *float64          `json:"temperature,omitempty"`
+	Examples        []json.RawMessage `json:"examples,omitempty"`
 }
 
 // Catalog is what an app publishes, skills.json: its own instructions,
@@ -64,6 +70,9 @@ func compileSkills(skills []Skill) (map[string]declaredSkill, error) {
 		}
 		if _, dup := out[t.ID]; dup {
 			return nil, fmt.Errorf("skill %q: declared twice", t.ID)
+		}
+		if t.ReasoningEffort != "" && !agent.ValidReasoningEffort(t.ReasoningEffort) {
+			return nil, fmt.Errorf("skill %q: reasoning_effort %q is not one of %s", t.ID, t.ReasoningEffort, strings.Join(agent.ReasoningEfforts, ", "))
 		}
 		d := declaredSkill{Skill: t}
 		if len(t.Input) > 0 {
