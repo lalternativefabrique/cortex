@@ -111,3 +111,35 @@ func TestAContractWithoutEffortsLeavesTheEffortToTheNameGuess(t *testing.T) {
 		t.Fatalf("effort %v, want high from the guess", body["reasoning_effort"])
 	}
 }
+
+func TestFitRewritesARelayedBodyAsTheProviderTakesIt(t *testing.T) {
+	most := 1.5
+	k := Contract{
+		Efforts: map[string]map[string]any{
+			"low":  {"reasoning_effort": "low"},
+			"high": {"reasoning_effort": "high"},
+		},
+		MaxTemperature: &most,
+	}
+	body := map[string]any{"reasoning_effort": "none", "temperature": 2.0, "chat_template_kwargs": map[string]any{"x": 1}}
+	k.Fit(body)
+	if body["reasoning_effort"] != "low" || body["temperature"] != 1.5 {
+		t.Fatalf("not fitted: %v", body)
+	}
+}
+
+func TestFitDropsTheEffortOfAModelThatDoesNotReason(t *testing.T) {
+	body := map[string]any{"reasoning_effort": "high"}
+	Contract{Efforts: map[string]map[string]any{}}.Fit(body)
+	if _, sent := body["reasoning_effort"]; sent {
+		t.Fatalf("effort sent to a model that does not reason: %v", body)
+	}
+}
+
+func TestFitWithoutEffortsSendsTheEffortAsAsked(t *testing.T) {
+	body := map[string]any{"reasoning_effort": "medium"}
+	Contract{}.Fit(body)
+	if body["reasoning_effort"] != "medium" {
+		t.Fatalf("effort changed without efforts: %v", body)
+	}
+}
