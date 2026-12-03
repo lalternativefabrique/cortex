@@ -61,3 +61,20 @@ func merge(into, from map[string]any) {
 		into[k] = v
 	}
 }
+
+// Fit applies the contract to a request body another loop built, as a relay
+// forwards it: the temperature capped, the asked reasoning_effort replaced by
+// what the provider takes for the closest effort the model has.
+func (k Contract) Fit(body map[string]any) {
+	if t, ok := body["temperature"].(float64); ok && k.MaxTemperature != nil && t > *k.MaxTemperature {
+		body["temperature"] = *k.MaxTemperature
+	}
+	effort, ok := body["reasoning_effort"].(string)
+	if !ok || k.Efforts == nil {
+		return
+	}
+	delete(body, "reasoning_effort")
+	if taken := closestEffort(effort, slices.Collect(maps.Keys(k.Efforts))); taken != "" {
+		merge(body, maps.Clone(k.Efforts[taken]))
+	}
+}
