@@ -553,6 +553,9 @@ func (s *stream) OnToolEnd(trace agent.ToolCallTrace) {
 }
 
 func (h *Host) providerServing(ctx context.Context, p agent.Provider, upstream string) agent.Provider {
+	if p.Model != h.cfg.Provider.Model {
+		p.Contract = nil
+	}
 	if h.cfg.ProviderFor == nil || (upstream == "" && p.Model == h.cfg.Provider.Model) {
 		return p
 	}
