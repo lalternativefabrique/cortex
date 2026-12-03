@@ -207,6 +207,16 @@ func firstNonEmpty(values ...string) string {
 }
 
 func (c *httpClient) Complete(ctx context.Context, req CompletionRequest) (CompletionResponse, error) {
+	var resp CompletionResponse
+	err := c.withFittedEffort(func() error {
+		var err error
+		resp, err = c.complete(ctx, req)
+		return err
+	})
+	return resp, err
+}
+
+func (c *httpClient) complete(ctx context.Context, req CompletionRequest) (CompletionResponse, error) {
 	payload, err := c.buildPayload(req)
 	if err != nil {
 		return CompletionResponse{}, err
