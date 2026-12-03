@@ -51,7 +51,7 @@ type streamChunk struct {
 // by index and only surfaced once the stream ends.
 func (c *httpClient) CompleteStream(ctx context.Context, req CompletionRequest, onDelta func(string)) (CompletionResponse, error) {
 	var resp CompletionResponse
-	err := c.withFittedEffort(func() error {
+	err := c.withFitted(func() error {
 		var err error
 		resp, err = c.completeStream(ctx, req, onDelta)
 		return err

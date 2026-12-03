@@ -65,7 +65,14 @@ type Provider struct {
 	// reasoning off, which matters because reasoning is billed as output
 	// tokens — the dearest kind.
 	ReasoningEffort string
-	Timeout         time.Duration
+	// Contract, when the host knows it, says how this provider takes this
+	// model's effort and temperature. Without it the effort is put on the
+	// wire by a guess from the model's name.
+	Contract *Contract
+	// OnFit is told each parameter the server refused and cortex fitted to
+	// a value it takes, so the host can correct its contract.
+	OnFit   func(param, asked, used string)
+	Timeout time.Duration
 	// MaxRetries bounds retries on 429 and 5xx. Zero means defaultMaxRetries.
 	MaxRetries int
 	// OnRetry is told each wait before a call is sent again, so a person
@@ -127,6 +134,7 @@ type wireRequest struct {
 	// StreamOptions asks the server to include a final usage chunk, which
 	// most OpenAI-compatible servers omit from a stream otherwise.
 	StreamOptions *wireStreamOptions `json:"stream_options,omitempty"`
+	Extra         map[string]any     `json:"-"`
 }
 
 type wireChoice struct {
@@ -208,7 +216,7 @@ func firstNonEmpty(values ...string) string {
 
 func (c *httpClient) Complete(ctx context.Context, req CompletionRequest) (CompletionResponse, error) {
 	var resp CompletionResponse
-	err := c.withFittedEffort(func() error {
+	err := c.withFitted(func() error {
 		var err error
 		resp, err = c.complete(ctx, req)
 		return err
@@ -326,7 +334,15 @@ func (c *httpClient) buildPayload(req CompletionRequest) (wireRequest, error) {
 	if req.ForceTool != "" && slices.ContainsFunc(req.Tools, func(t Tool) bool { return t.Name() == req.ForceTool }) {
 		out.ToolChoice = &wireChoice{Type: "function", Function: wireChoiceFunction{Name: req.ForceTool}}
 	}
-	reasonerFor(c.provider.Model).Apply(c.provider.ReasoningEffort, &out)
+	contract := c.provider.Contract
+	if contract != nil {
+		contract.capTemperature(&out)
+	}
+	if contract != nil && contract.Efforts != nil {
+		contract.applyEffort(c.provider.ReasoningEffort, &out)
+	} else {
+		reasonerFor(c.provider.Model).Apply(c.provider.ReasoningEffort, &out)
+	}
 	return out, nil
 }
 
