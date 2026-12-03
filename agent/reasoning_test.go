@@ -1,22 +1,9 @@
 package agent
 
-import "testing"
-
-func TestDeepSeekThinksUnlessAskedNotTo(t *testing.T) {
-	for _, model := range []string{"deepseek-r1", "DeepSeek-V3", "deepseek-v4-flash-0731"} {
-		if got := DefaultReasoningEffort(model); got != "" {
-			t.Errorf("DefaultReasoningEffort(%q) = %q, want the server default", model, got)
-		}
-	}
-}
-
-func TestModelsThatDoNotReasonKeepTheServerDefault(t *testing.T) {
-	for _, model := range []string{"qwen3-coder-next", "devstral-small", ""} {
-		if got := DefaultReasoningEffort(model); got != "" {
-			t.Errorf("DefaultReasoningEffort(%q) = %q, want the server default", model, got)
-		}
-	}
-}
+import (
+	"encoding/json"
+	"testing"
+)
 
 func TestEffortIsCheckedBeforeItIsSent(t *testing.T) {
 	c := &httpClient{}
@@ -31,14 +18,29 @@ func TestEffortIsCheckedBeforeItIsSent(t *testing.T) {
 	}
 }
 
-func TestAThinkingModelIsAskedNotTo(t *testing.T) {
-	// Left to think, it spends the turn's budget on that and a short question
-	// comes back with nothing said — the answer never reaches content.
-	if got := DefaultReasoningEffort("qwen3.5-397b-a17b"); got != ReasoningEffortNone {
-		t.Errorf("DefaultReasoningEffort(qwen3.5) = %q, want %q", got, ReasoningEffortNone)
+func TestWithoutAContractTheEffortIsSentAsAskedWhateverTheModel(t *testing.T) {
+	for _, model := range []string{"glm-5.3", "qwen3.5-397b-a17b", "deepseek-v4-flash", "mistral-medium-latest"} {
+		c := &httpClient{provider: Provider{Model: model, ReasoningEffort: ReasoningEffortNone}}
+		req, err := c.buildPayload(CompletionRequest{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		raw, _ := json.Marshal(req)
+		var body map[string]any
+		_ = json.Unmarshal(raw, &body)
+		if body["reasoning_effort"] != "none" || body["chat_template_kwargs"] != nil {
+			t.Errorf("%s: body = %s, want reasoning_effort none and nothing guessed from the name", model, raw)
+		}
 	}
-	// Its coder sibling does not reason, so there is nothing to turn off.
-	if got := DefaultReasoningEffort("qwen3-coder-30b-a3b-instruct"); got != "" {
-		t.Errorf("DefaultReasoningEffort(qwen3-coder) = %q, want the server default", got)
+}
+
+func TestNoEffortLeavesTheServerDefault(t *testing.T) {
+	c := &httpClient{provider: Provider{Model: "qwen3.5-397b-a17b"}}
+	req, _ := c.buildPayload(CompletionRequest{})
+	raw, _ := json.Marshal(req)
+	var body map[string]any
+	_ = json.Unmarshal(raw, &body)
+	if _, sent := body["reasoning_effort"]; sent {
+		t.Fatalf("body = %s, an effort nobody asked for was sent", raw)
 	}
 }

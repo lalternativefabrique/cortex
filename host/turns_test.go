@@ -91,7 +91,7 @@ func TestATurnThatFindsNoRoomInTimeIsRefusedAsBusy(t *testing.T) {
 	}
 }
 
-func TestAReasoningEffortComesFromTheRunThenTheAgentThenTheModel(t *testing.T) {
+func TestAReasoningEffortComesFromTheRunThenTheAgentNeverTheModelsName(t *testing.T) {
 	cases := []struct {
 		meta     map[string]any
 		provider agent.Provider
@@ -100,7 +100,7 @@ func TestAReasoningEffortComesFromTheRunThenTheAgentThenTheModel(t *testing.T) {
 		{map[string]any{ReasoningEffortKey: "low"}, agent.Provider{ReasoningEffort: "high", Model: "deepseek-v4"}, "low"},
 		{nil, agent.Provider{ReasoningEffort: "medium", Model: "deepseek-v4"}, "medium"},
 		{nil, agent.Provider{Model: "deepseek-v4-flash"}, ""},
-		{nil, agent.Provider{Model: "qwen3.5-397b"}, agent.ReasoningEffortNone},
+		{nil, agent.Provider{Model: "qwen3.5-397b"}, ""},
 		{nil, agent.Provider{Model: "mistral-medium"}, ""},
 	}
 	for _, c := range cases {
@@ -109,7 +109,7 @@ func TestAReasoningEffortComesFromTheRunThenTheAgentThenTheModel(t *testing.T) {
 			t.Errorf("%v %+v: got %q %v, want %q", c.meta, c.provider, got, err, c.want)
 		}
 	}
-	if _, err := reasoningEffort(map[string]any{ReasoningEffortKey: "max"}, agent.Provider{}); err == nil {
+	if _, err := reasoningEffort(map[string]any{ReasoningEffortKey: "turbo"}, agent.Provider{}); err == nil {
 		t.Error("an unknown effort was accepted")
 	}
 }
