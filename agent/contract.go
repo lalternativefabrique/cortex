@@ -11,17 +11,21 @@ import (
 type Contract struct {
 	// Efforts maps each reasoning effort the model takes to the JSON merged
 	// into the request body. An effort it lacks is fitted to the closest it
-	// has; an empty map is a model that does not reason.
-	Efforts map[string]map[string]any `json:"efforts,omitempty" yaml:"efforts,omitempty"`
+	// has; an empty map is a model that does not reason; nil leaves the
+	// effort to the guess from the model's name.
+	Efforts map[string]map[string]any `json:"efforts" yaml:"efforts"`
 	// MaxTemperature caps the temperature sent, when the provider does.
 	MaxTemperature *float64 `json:"maxTemperature,omitempty" yaml:"maxTemperature,omitempty"`
 }
 
-func (k Contract) apply(effort string, req *wireRequest) {
+func (k Contract) capTemperature(req *wireRequest) {
 	if t := req.Temperature; t != nil && k.MaxTemperature != nil && *t > *k.MaxTemperature {
 		most := *k.MaxTemperature
 		req.Temperature = &most
 	}
+}
+
+func (k Contract) applyEffort(effort string, req *wireRequest) {
 	if effort == "" {
 		return
 	}

@@ -334,8 +334,12 @@ func (c *httpClient) buildPayload(req CompletionRequest) (wireRequest, error) {
 	if req.ForceTool != "" && slices.ContainsFunc(req.Tools, func(t Tool) bool { return t.Name() == req.ForceTool }) {
 		out.ToolChoice = &wireChoice{Type: "function", Function: wireChoiceFunction{Name: req.ForceTool}}
 	}
-	if c.provider.Contract != nil {
-		c.provider.Contract.apply(c.provider.ReasoningEffort, &out)
+	contract := c.provider.Contract
+	if contract != nil {
+		contract.capTemperature(&out)
+	}
+	if contract != nil && contract.Efforts != nil {
+		contract.applyEffort(c.provider.ReasoningEffort, &out)
 	} else {
 		reasonerFor(c.provider.Model).Apply(c.provider.ReasoningEffort, &out)
 	}

@@ -65,7 +65,7 @@ func TestAContractCapsTheTemperature(t *testing.T) {
 }
 
 func TestAModelThatDoesNotReasonGetsNoEffort(t *testing.T) {
-	body := sentBody(t, Provider{Model: "mistral-medium-latest", ReasoningEffort: "high", Contract: &Contract{}})
+	body := sentBody(t, Provider{Model: "mistral-medium-latest", ReasoningEffort: "high", Contract: &Contract{Efforts: map[string]map[string]any{}}})
 	if _, sent := body["reasoning_effort"]; sent {
 		t.Fatalf("an effort reached a model that does not reason: %v", body)
 	}
@@ -101,5 +101,13 @@ func TestATemperatureTheModelRefusesIsSentAgainAtItsCapAndTheHostIsTold(t *testi
 	}
 	if len(told) != 3 || told[0] != "temperature" || told[1] != "2" || told[2] != "1.5" {
 		t.Fatalf("host told %v", told)
+	}
+}
+
+func TestAContractWithoutEffortsLeavesTheEffortToTheNameGuess(t *testing.T) {
+	most := 1.5
+	body := sentBody(t, Provider{Model: "zai-glm-5-3", ReasoningEffort: "high", Contract: &Contract{MaxTemperature: &most}})
+	if body["reasoning_effort"] != "high" {
+		t.Fatalf("effort %v, want high from the guess", body["reasoning_effort"])
 	}
 }
