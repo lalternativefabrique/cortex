@@ -14,9 +14,5 @@ type ReasoningLevels struct {
 }
 
 func (s *Server) handleReasoning(w http.ResponseWriter, _ *http.Request) {
-	def := s.cfg.Provider.ReasoningEffort
-	if def == "" {
-		def = agent.DefaultReasoningEffort(s.cfg.Provider.Model)
-	}
-	writeJSON(w, http.StatusOK, ReasoningLevels{Options: agent.ReasoningEfforts, Default: def})
+	writeJSON(w, http.StatusOK, ReasoningLevels{Options: agent.ReasoningEfforts, Default: s.cfg.Provider.ReasoningEffort})
 }

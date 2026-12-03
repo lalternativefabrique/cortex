@@ -66,8 +66,8 @@ type Provider struct {
 	// tokens — the dearest kind.
 	ReasoningEffort string
 	// Contract, when the host knows it, says how this provider takes this
-	// model's effort and temperature. Without it the effort is put on the
-	// wire by a guess from the model's name.
+	// model's effort and temperature. Without it the effort is sent as
+	// asked, in reasoning_effort.
 	Contract *Contract
 	// OnFit is told each parameter the server refused and cortex fitted to
 	// a value it takes, so the host can correct its contract.
@@ -129,7 +129,6 @@ type wireRequest struct {
 	// ReasoningEffort is ignored by servers that do not serve reasoning
 	// models, so it is safe to send wherever the operator asked for it.
 	ReasoningEffort    string         `json:"reasoning_effort,omitempty"`
-	ChatTemplateKwargs map[string]any `json:"chat_template_kwargs,omitempty"`
 	Stream             bool           `json:"stream"`
 	// StreamOptions asks the server to include a final usage chunk, which
 	// most OpenAI-compatible servers omit from a stream otherwise.
@@ -340,8 +339,8 @@ func (c *httpClient) buildPayload(req CompletionRequest) (wireRequest, error) {
 	}
 	if contract != nil && contract.Efforts != nil {
 		contract.applyEffort(c.provider.ReasoningEffort, &out)
-	} else {
-		reasonerFor(c.provider.Model).Apply(c.provider.ReasoningEffort, &out)
+	} else if c.provider.ReasoningEffort != "" {
+		out.ReasoningEffort = c.provider.ReasoningEffort
 	}
 	return out, nil
 }

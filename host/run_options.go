@@ -25,10 +25,7 @@ func reasoningEffort(meta map[string]any, provider agent.Provider) (string, erro
 		}
 		return asked, nil
 	}
-	if provider.ReasoningEffort != "" {
-		return provider.ReasoningEffort, nil
-	}
-	return agent.DefaultReasoningEffort(provider.Model), nil
+	return provider.ReasoningEffort, nil
 }
 
 // turnTokenExpired reads a lent JWT's exp without checking its signature:
