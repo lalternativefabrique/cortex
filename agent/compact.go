@@ -217,7 +217,7 @@ func (c *SummaryCompactor) summarize(ctx context.Context, system string, h Hando
 	if strings.TrimSpace(resp.Text) == "" {
 		// Offered record_memory, a model may answer with the call alone and
 		// stop on tool use; ask again with no tool so it can only write.
-		retryReq := CompletionRequest{System: HandoffInstruction, Messages: req.Messages}
+		retryReq := CompletionRequest{System: HandoffInstruction, Messages: []Message{{Role: RoleUser, Content: b.String() + handoffClosingAsk}}}
 		if cutByLength(resp) {
 			// A provider's default max_tokens can be spent entirely on a
 			// reasoning model's thinking, leaving no room for the handoff.
@@ -352,6 +352,11 @@ func truncateForSummary(s string, limit int) string {
 }
 
 const handoffRetryMaxTokens = 32_768
+
+// handoffClosingAsk ends the retried transcript. A model that reads tens of
+// thousands of tokens of CALLED and RESULT lines tends to carry the work on
+// with a tool call of its own; the last thing it reads has to be the ask.
+const handoffClosingAsk = "END OF TRANSCRIPT.\n\nThe work above is paused and no tool is available to you. Do not continue it and do not call a tool. Write the handoff now, as plain text: the six sections, starting with \"" + headingCode + "\"."
 
 func cutByLength(resp CompletionResponse) bool {
 	return resp.StopReason == "length" || resp.StopReason == "max_tokens"
