@@ -25,6 +25,8 @@ var readOnlyCommands = []string{
 	"npm ls", "pnpm ls", "yarn list",
 	"cargo tree", "python --version", "node --version",
 	"rg", "grep", "find", "tree", "sed -n", "sort", "uniq", "cut", "basename", "dirname",
+	"git worktree list", "git ls-files", "git ls-tree", "git tag -l", "git tag --list",
+	"paste", "tr", "nl", "comm", "column", "diff", "readlink", "realpath", "jq", "printf", "true",
 }
 
 // writeFlags are options that make an otherwise harmless command write or

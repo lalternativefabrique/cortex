@@ -8,6 +8,10 @@ func TestInspectionCommandsAreReadOnly(t *testing.T) {
 		"cd /tmp && ls -la",
 		"git status",
 		"go vet ./...",
+		"ls -a; git status --short | head; git worktree list; git branch -a",
+		"git log --pretty=%h --shortstat | paste - - - | sort -k3 -n -r | head -12",
+		"readlink -f node_modules/x; realpath ../lib",
+		"jq -r .name package.json | tr a-z A-Z",
 	} {
 		if !isReadOnlyCommand(line) {
 			t.Errorf("%q reads only and should qualify", line)
@@ -19,6 +23,9 @@ func TestWriteFlagsDisqualifyAReadCommand(t *testing.T) {
 	for _, line := range []string{
 		"find . -name '*.tmp' -delete",
 		"sed -i s/a/b/ file.go",
+		"git worktree add ../x",
+		"git tag v1",
+		"tr a b > out",
 	} {
 		if isReadOnlyCommand(line) {
 			t.Errorf("%q writes despite a harmless leading word", line)
