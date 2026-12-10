@@ -319,3 +319,18 @@ func TestReadOnlyDetectionRefusesCommandsThatWriteOrRun(t *testing.T) {
 		}
 	}
 }
+
+func TestALoopRunsWhenTheRulesAllowEveryCommandInIt(t *testing.T) {
+	ask := &countingApprover{decision: Deny}
+	g := &GatedApprover{Mode: ModeAsk, Rules: rules(t, []string{"bash(grep *)", "bash(sleep *)", "bash(tail *)"}, nil, []string{"bash(rm *)"}), Ask: ask}
+	wait := `until grep -q "stack ready" job.log 2>/dev/null; do sleep 2; done; grep -E ready job.log | tail -40`
+	if decide(t, g, bashReq(wait)) != Allow || ask.asked != 0 {
+		t.Fatalf("a loop of allowed commands asked the person %d times", ask.asked)
+	}
+	if refusalFor(t, g, bashReq("while true; do rm -f job.log; done")) != RefusedByRule {
+		t.Fatal("a denied command ran inside a loop")
+	}
+	if decide(t, g, bashReq("if grep -q x job.log; then touch done.flag; fi")) != Deny || ask.asked != 1 {
+		t.Fatal("a command no rule allows ran inside an if")
+	}
+}
