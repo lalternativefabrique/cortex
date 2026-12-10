@@ -3,6 +3,7 @@ package tools
 import (
 	"context"
 	"fmt"
+	"github.com/lalternativefabrique/cortex/shell"
 	"os"
 	"path/filepath"
 	"strings"
@@ -261,38 +262,56 @@ func (g *GatedApprover) alwaysAsk() []string {
 // Approve decides a request. Tools of one model turn run concurrently, so
 // the reason for a denial travels with the decision.
 func (g *GatedApprover) Approve(ctx context.Context, req Request) (Decision, error) {
+	v := g.Check(req)
+	switch v.Verdict {
+	case Runs:
+		return Allow, nil
+	case Refused:
+		return Deny, v.Reason
+	}
+	return g.ask(ctx, req)
+}
+
+// Check is how the rules take a request, without asking anyone: what Approve
+// decides, so an agent can learn it before making the call.
+func (g *GatedApprover) Check(req Request) Check {
 	if g.touchesProtected(req) {
-		return Deny, RefusedProtected
+		return Check{Verdict: Refused, Reason: RefusedProtected}
+	}
+	if req.Tool == "bash" {
+		if what, nested := shell.Nested(req.Action); nested {
+			return Check{Verdict: Refused, Reason: RefusedNested(what)}
+		}
 	}
 	if g.isDenied(req) {
-		return Deny, RefusedByRule
+		return Check{Verdict: Refused, Reason: RefusedByRule}
 	}
 	if req.Tool == "bash" && !g.commandListed(req.Action) {
-		return Deny, RefusedByRule
+		return Check{Verdict: Refused, Reason: RefusedByRule}
 	}
 	// A read is never prompted: a deny rule is the only thing that stops one.
 	if req.Tool == "read" || req.Tool == "grep" || req.Tool == "glob" {
-		return Allow, nil
+		return Check{Verdict: Runs}
 	}
 	// Before the allow rules, not after: a broad allow like "sklp" would
 	// otherwise let a push through, which is the one thing the operator was
 	// asked about.
 	if g.mustAsk(req) {
-		return g.ask(ctx, req)
+		return Check{Verdict: Asks}
 	}
 	if req.Tool == "bash" && isOpaque(req.Action) {
-		return g.ask(ctx, req)
+		return Check{Verdict: Asks}
 	}
 	if g.isAllowed(req) {
-		return Allow, nil
+		return Check{Verdict: Runs}
 	}
 	switch g.Mode {
 	case ModeYes:
-		return Allow, nil
+		return Check{Verdict: Runs}
 	case ModePlan:
-		return Deny, RefusedByMode
+		return Check{Verdict: Refused, Reason: RefusedByMode}
 	}
-	return g.ask(ctx, req)
+	return Check{Verdict: Asks}
 }
 
 func (g *GatedApprover) ask(ctx context.Context, req Request) (Decision, error) {
