@@ -29,7 +29,9 @@ func TestParseShellRefusesWhatItCannotSeeThrough(t *testing.T) {
 		"echo $(id)", "echo `id`", "echo ${X}", "echo $X", `echo "$X"`,
 		"cat <<EOF\nx\nEOF", "cat <<< x", "diff <(ls) <(ls)",
 		"(cd /; ls)", "{ ls; }", "echo {a,b}",
-		"for f in a b; do echo; done", "if true; then ls; fi",
+		"case x in a) ls;; esac", "while true; do ls", "if true; then ls", "ls; done", "fi",
+		"for 'f' in a; do ls; done", "for f of a; do ls; done", "for f in $(ls); do ls; done",
+		"if true; then ls; fi x", "select f in a; do ls; done",
 		"ls # && rm -rf /", "ls \\\n rm x", "echo 'open",
 		"'rm' -rf x", "r\\m -rf x", "\"git push\" origin",
 		"PATH=/tmp/evil ls", "LD_PRELOAD=./x ls", "GIT_SSH_COMMAND=x git fetch", "GOFLAGS=-toolexec=./x go vet",
@@ -51,5 +53,48 @@ func TestParseShellKeepsHarmlessAssignmentsAndQuotedArguments(t *testing.T) {
 	}
 	if strings.Join(stages[0].Writes, ",") != "" {
 		t.Errorf("2>&1 is a duplication, not a write: %v", stages[0].Writes)
+	}
+}
+
+func TestParseShellReadsTheCommandsOfIfAndLoops(t *testing.T) {
+	for line, want := range map[string]string{
+		`until grep -q "stack ready" job.log 2>/dev/null; do sleep 2; done; grep -E ready job.log | tail -40`: "grep -q stack ready job.log|sleep 2|grep -E ready job.log|tail -40",
+		"if ! git diff --quiet; then git status; else echo clean; fi":                                         "git diff --quiet|git status|echo clean",
+		"for f in a.go b.go; do gofmt -l x; done":                                                             "gofmt -l x",
+		"while true\ndo\n  sleep 1\ndone":                                                                     "true|sleep 1",
+		"if a; then while b; do c; done; elif d; then e; fi":                                                  "a|b|c|d|e",
+	} {
+		stages, err := Parse(line)
+		if err != nil {
+			t.Errorf("%q: %v", line, err)
+			continue
+		}
+		var got []string
+		for _, st := range stages {
+			got = append(got, st.String())
+		}
+		if strings.Join(got, "|") != want {
+			t.Errorf("%q = %q, want %q", line, strings.Join(got, "|"), want)
+		}
+	}
+}
+
+func TestParseShellMarksWhatRunsInsideALoop(t *testing.T) {
+	stages, err := Parse("until grep -q ready job.log; do sleep 2; done; tail job.log")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !stages[0].Nested || !stages[1].Nested || stages[2].Nested {
+		t.Fatalf("nested = %v %v %v", stages[0].Nested, stages[1].Nested, stages[2].Nested)
+	}
+}
+
+func TestParseShellKeepsTheRedirectionOfALoop(t *testing.T) {
+	stages, err := Parse("while true; do date; done > out.log")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if last := stages[len(stages)-1]; len(last.Writes) != 1 || last.Writes[0] != "out.log" {
+		t.Fatalf("the loop's write was lost: %+v", stages)
 	}
 }

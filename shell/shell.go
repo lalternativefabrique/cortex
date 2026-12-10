@@ -19,6 +19,8 @@ type Stage struct {
 	Globs  []bool
 	Writes []string
 	Reads  []string
+	// Nested marks a command inside an if, a while, an until or a for.
+	Nested bool
 }
 
 func (s Stage) String() string { return strings.Join(s.Words, " ") }
@@ -40,7 +42,8 @@ func (s Stage) Args() []string {
 
 var ErrOpaque = errors.New("the command's effect is not in its words")
 
-// shellKeywords open constructs whose body the words do not show.
+// shellKeywords are the reserved words; compound reads the ones of if and
+// the loops, and any other one makes the line opaque.
 var shellKeywords = map[string]bool{
 	"if": true, "then": true, "else": true, "elif": true, "fi": true,
 	"for": true, "while": true, "until": true, "do": true, "done": true,
@@ -60,7 +63,8 @@ var assignmentsThatRedirect = []string{
 // parseShell reads a POSIX shell line into its stages, split on &&, ||, ;,
 // |, & and newlines. It fails with ErrOpaque on anything whose effect the
 // words do not show: command, process and parameter substitution, heredocs,
-// subshells and groups, brace expansion, control-flow keywords, comments, a
+// subshells and groups, brace expansion, case and the reserved words other
+// than those of if, while, until and for, comments, a
 // backslash-newline, a quoted or escaped command name, a glob in a command
 // name, an assignment that redirects the command, or a syntax error.
 func Parse(line string) ([]Stage, error) {
@@ -82,6 +86,8 @@ type shellParser struct {
 	glob   bool
 	// trailed marks a line ended by a separator that may end it.
 	trailed bool
+	// open holds the if and loop constructs not closed yet.
+	open []string
 }
 
 func (p *shellParser) peek(off int) rune {
@@ -104,6 +110,16 @@ func (p *shellParser) endWord() {
 
 func (p *shellParser) endStage() error {
 	p.endWord()
+	nested := len(p.open) > 0
+	keep, err := p.compound()
+	if err != nil {
+		return err
+	}
+	if !keep {
+		p.cur = Stage{}
+		return nil
+	}
+	p.cur.Nested = nested || len(p.open) > 0
 	if len(p.cur.Words) == 0 && len(p.cur.Writes) == 0 && len(p.cur.Reads) == 0 {
 		return ErrOpaque
 	}
@@ -202,10 +218,63 @@ func (p *shellParser) parse() error {
 	} else if p.pos > 0 && !p.trailed {
 		return ErrOpaque
 	}
-	if len(p.stages) == 0 {
+	if len(p.stages) == 0 || len(p.open) > 0 {
 		return ErrOpaque
 	}
 	return nil
+}
+
+// compound takes the reserved words of if, while, until and for off the
+// front of the stage, so the commands they run are matched as any other
+// stage. It reports whether a stage is left: a for header runs nothing, and
+// a closing word keeps a stage only for its redirections.
+func (p *shellParser) compound() (bool, error) {
+	for len(p.cur.Words) > 0 && !p.cur.Quoted[0] {
+		word := p.cur.Words[0]
+		top := ""
+		if len(p.open) > 0 {
+			top = p.open[len(p.open)-1]
+		}
+		switch {
+		case word == "!" && len(p.cur.Words) > 1:
+		case word == "if":
+			p.open = append(p.open, "if")
+		case word == "while" || word == "until":
+			p.open = append(p.open, "loop")
+		case word == "for":
+			if !forHeader(p.cur) {
+				return false, ErrOpaque
+			}
+			p.open = append(p.open, "loop")
+			return false, nil
+		case (word == "then" || word == "elif" || word == "else") && top == "if",
+			word == "do" && top == "loop":
+		case word == "fi" && top == "if", word == "done" && top == "loop":
+			if len(p.cur.Words) > 1 {
+				return false, ErrOpaque
+			}
+			p.open = p.open[:len(p.open)-1]
+		case shellKeywords[word]:
+			return false, ErrOpaque
+		default:
+			return true, nil
+		}
+		p.cur.Words, p.cur.Quoted, p.cur.Globs = p.cur.Words[1:], p.cur.Quoted[1:], p.cur.Globs[1:]
+	}
+	return len(p.cur.Words) > 0 || len(p.cur.Writes) > 0 || len(p.cur.Reads) > 0, nil
+}
+
+// forHeader reports a plain "for name" or "for name in words" with nothing
+// redirected.
+func forHeader(s Stage) bool {
+	if len(s.Words) < 2 || len(s.Writes) > 0 || len(s.Reads) > 0 || s.Quoted[1] || !isName(s.Words[1]) {
+		return false
+	}
+	return len(s.Words) == 2 || s.Words[2] == "in" && !s.Quoted[2]
+}
+
+func isName(s string) bool {
+	return isAssignment(s+"=", false)
 }
 
 // separator ends a stage. A trailing ; or & ends the line; a trailing pipe

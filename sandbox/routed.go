@@ -69,7 +69,7 @@ func (r *Routed) hostCommand(line string) ([]string, bool) {
 		return nil, false
 	}
 	st := stages[0]
-	if len(st.Writes) > 0 || len(st.Reads) > 0 || st.Command().Name() != st.Name() {
+	if st.Nested || len(st.Writes) > 0 || len(st.Reads) > 0 || st.Command().Name() != st.Name() {
 		return nil, false
 	}
 	for _, g := range st.Globs {
