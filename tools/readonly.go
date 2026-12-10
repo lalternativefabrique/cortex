@@ -27,6 +27,10 @@ var readOnlyCommands = []string{
 	"rg", "grep", "find", "tree", "sed -n", "sort", "uniq", "cut", "basename", "dirname",
 	"git worktree list", "git ls-files", "git ls-tree", "git tag -l", "git tag --list",
 	"paste", "tr", "nl", "comm", "column", "diff", "readlink", "realpath", "jq", "printf", "true",
+	"test", "[", "seq", "sleep", "pgrep", "ps", "id", "whoami", "hostname", "nproc", "uptime", "free",
+	"sha256sum", "md5sum", "cmp", "xxd", "base64",
+	"git grep", "git rev-list", "git merge-base", "git ls-remote", "git shortlog", "git cat-file",
+	"git for-each-ref", "git stash list", "git check-ignore", "git show-ref", "git var",
 }
 
 // writeFlags are options that make an otherwise harmless command write or
