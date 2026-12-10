@@ -98,3 +98,25 @@ func TestParseShellKeepsTheRedirectionOfALoop(t *testing.T) {
 		t.Fatalf("the loop's write was lost: %+v", stages)
 	}
 }
+
+func TestAnAssignmentWithAQuotedValueIsStillAnAssignment(t *testing.T) {
+	stages, err := Parse(`DB_URL='postgres://app:app@127.0.0.1:5432/app?sslmode=disable' OTHER="a b" go test -count=1 ./...`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := stages[0].Command().String(); got != "go test -count=1 ./..." {
+		t.Fatalf("got %q", got)
+	}
+	for _, line := range []string{`'DB'=x go test`, `PATH='/tmp/evil' ls`, `X=a'b'c`} {
+		st, err := Parse(line)
+		if line == `X=a'b'c` {
+			if err != nil || len(st[0].Command().Words) != 0 {
+				t.Errorf("%q: %v %+v", line, err, st)
+			}
+			continue
+		}
+		if err == nil {
+			t.Errorf("%q parsed, want opaque", line)
+		}
+	}
+}

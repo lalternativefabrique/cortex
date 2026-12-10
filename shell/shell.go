@@ -83,7 +83,10 @@ type shellParser struct {
 	word   strings.Builder
 	inWord bool
 	quoted bool
-	glob   bool
+	// named marks a word whose unquoted name and = come first, an assignment
+	// whatever quotes its value has.
+	named bool
+	glob  bool
 	// trailed marks a line ended by a separator that may end it.
 	trailed bool
 	// open holds the if and loop constructs not closed yet.
@@ -102,10 +105,10 @@ func (p *shellParser) endWord() {
 		return
 	}
 	p.cur.Words = append(p.cur.Words, p.word.String())
-	p.cur.Quoted = append(p.cur.Quoted, p.quoted)
+	p.cur.Quoted = append(p.cur.Quoted, p.quoted && !p.named)
 	p.cur.Globs = append(p.cur.Globs, p.glob)
 	p.word.Reset()
-	p.inWord, p.quoted, p.glob = false, false, false
+	p.inWord, p.quoted, p.glob, p.named = false, false, false, false
 }
 
 func (p *shellParser) endStage() error {
@@ -204,6 +207,9 @@ func (p *shellParser) parse() error {
 		default:
 			if c == '*' || c == '?' || c == '[' {
 				p.glob = true
+			}
+			if c == '=' && !p.quoted && !p.named && p.word.Len() > 0 && isAssignment(p.word.String()+"=", false) {
+				p.named = true
 			}
 			p.inWord = true
 			p.word.WriteRune(c)

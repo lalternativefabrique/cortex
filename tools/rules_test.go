@@ -334,3 +334,12 @@ func TestALoopRunsWhenTheRulesAllowEveryCommandInIt(t *testing.T) {
 		t.Fatal("a command no rule allows ran inside an if")
 	}
 }
+
+func TestATestRunWithAQuotedDatabaseURLRunsByItsRule(t *testing.T) {
+	ask := &countingApprover{decision: Deny}
+	g := &GatedApprover{Mode: ModeAsk, Rules: rules(t, []string{"bash(go test *)"}, nil, nil), Ask: ask}
+	line := `EVENTS_TEST_DATABASE_URL='postgres://app:app@127.0.0.1:55432/app?sslmode=disable' go test -count=1 -v ./pkg/events/`
+	if decide(t, g, bashReq(line)) != Allow || ask.asked != 0 {
+		t.Fatalf("a test run with a quoted URL asked the person %d times", ask.asked)
+	}
+}
