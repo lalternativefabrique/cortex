@@ -28,9 +28,16 @@ func isOpaque(line string) bool {
 		if i := strings.LastIndex(name, "/"); i >= 0 {
 			name = name[i+1:]
 		}
-		if interpreters[name] {
+		if interpreters[name] && !onlyLooksUp(st.Command()) {
 			return true
 		}
 	}
 	return false
+}
+
+// onlyLooksUp reports command -v and -V, which name a program without
+// running it.
+func onlyLooksUp(st stage) bool {
+	args := st.Args()
+	return st.Name() == "command" && len(args) > 0 && (args[0] == "-v" || args[0] == "-V")
 }

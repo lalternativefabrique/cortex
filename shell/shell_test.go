@@ -65,6 +65,9 @@ func TestParseShellReadsEveryCommandANestedLineRuns(t *testing.T) {
 		"[[ -f x ]] && cat x":                        "cat x",
 		"X=$(git rev-parse HEAD); echo $X":           "git rev-parse HEAD ; X=$(git rev-parse HEAD) ; echo $X",
 		"echo {a,b}":                                 "echo {a,b}",
+		"/usr/bin/git -C ../x --no-pager push":       "git push",
+		"git -C $repo status":                        "git status",
+		"./bin/tool x":                               "./bin/tool x",
 	} {
 		stages, err := Parse(line)
 		if err != nil {

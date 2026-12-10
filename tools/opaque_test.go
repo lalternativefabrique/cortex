@@ -98,3 +98,26 @@ func TestADenyRuleSeesThroughAWordOnlyKnownWhenTheLineRuns(t *testing.T) {
 		}
 	}
 }
+
+func TestARuleNamesAProgramHoweverTheLineReachesIt(t *testing.T) {
+	deny, _ := ParseRule("bash(git push *)")
+	g := &GatedApprover{Mode: ModeAuto, Root: t.TempDir(), Rules: Rules{Deny: []Rule{deny}}}
+	for line, want := range map[string]Verdict{
+		"git -C ../other push origin":       Refused,
+		"/usr/bin/git push":                 Refused,
+		"git -C $d ls-files":                Runs,
+		"/bin/ls -la":                       Runs,
+		"command -v swag > /dev/null":       Runs,
+		"sklp flow --help":                  Runs,
+		"python3 build.py --help":           Asks,
+		"sklp run publish --help":           Asks,
+		"awk -F: '{print $1}' /etc/passwd":  Runs,
+		"awk '{print > \"out\"}' x":         Asks,
+		"awk 'BEGIN{system(\"rm -rf x\")}'": Asks,
+		"awk -f prog.awk x":                 Asks,
+	} {
+		if c := g.Check(Request{Tool: "bash", Action: line}); c.Verdict != want {
+			t.Errorf("%q: %v, want %v", line, c.Verdict, want)
+		}
+	}
+}

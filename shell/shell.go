@@ -48,6 +48,9 @@ func (s Stage) Args() []string {
 	return s.Words[1:]
 }
 
+// IsDynamic reports whether word i is only known when the line runs.
+func (s Stage) IsDynamic(i int) bool { return i < len(s.Dynamic) && s.Dynamic[i] }
+
 // StaticPrefix is the stage's words up to its first dynamic one.
 func (s Stage) StaticPrefix() []string {
 	for i, d := range s.Dynamic {
@@ -300,6 +303,8 @@ func (w *walker) command(st Stage) error {
 	if cmd.Dynamic[0] || cmd.Quoted[0] || cmd.Globs[0] || strings.ContainsAny(cmd.Words[0], " \t") {
 		return ErrOpaque
 	}
+	st = canonical(st, len(st.Words)-len(cmd.Words))
+	cmd = st.Command()
 	if w.funcs[cmd.Words[0]] {
 		if len(st.Writes) == 0 && len(st.Reads) == 0 {
 			return nil
@@ -667,6 +672,48 @@ func optionsThen(st Stage, start int, valued []string) int {
 		i++
 	}
 	return i
+}
+
+// systemDirs hold the programs a bare name finds on any PATH, so
+// /usr/bin/git is git.
+var systemDirs = []string{"/usr/bin/", "/bin/", "/usr/local/bin/", "/usr/sbin/", "/sbin/"}
+
+// gitOptionsBeforeVerb are the git options that leave the verb after them
+// unchanged; the number is how many words each takes.
+var gitOptionsBeforeVerb = map[string]int{"-C": 2, "--no-pager": 1, "-P": 1, "--no-optional-locks": 1}
+
+// canonical names the program of the stage, whose command starts at word at,
+// the way a rule names it: a system path is its bare name, and git run in
+// another directory is still git with the same verb.
+func canonical(st Stage, at int) Stage {
+	name := st.Words[at]
+	for _, dir := range systemDirs {
+		if rest, ok := strings.CutPrefix(name, dir); ok && rest != "" && !strings.Contains(rest, "/") {
+			st.Words = slices.Clone(st.Words)
+			st.Words[at] = rest
+			name = rest
+			break
+		}
+	}
+	if name != "git" {
+		return st
+	}
+	drop := 0
+	for i := at + 1; i < len(st.Words); {
+		n := gitOptionsBeforeVerb[st.Words[i]]
+		if n == 0 || st.Dynamic[i] || i+n > len(st.Words) {
+			break
+		}
+		i += n
+		drop += n
+	}
+	if drop == 0 {
+		return st
+	}
+	cut := func(xs []bool) []bool { return slices.Concat(xs[:at+1], xs[at+1+drop:]) }
+	st.Words = slices.Concat(st.Words[:at+1], st.Words[at+1+drop:])
+	st.Quoted, st.Globs, st.Dynamic = cut(st.Quoted), cut(st.Globs), cut(st.Dynamic)
+	return st
 }
 
 func baseName(name string) string {

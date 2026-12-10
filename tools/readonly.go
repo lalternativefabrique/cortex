@@ -31,6 +31,7 @@ var readOnlyCommands = []string{
 	"sha256sum", "md5sum", "cmp", "xxd", "base64",
 	"git grep", "git rev-list", "git merge-base", "git ls-remote", "git shortlog", "git cat-file",
 	"git for-each-ref", "git stash list", "git check-ignore", "git show-ref", "git var",
+	"command -v", "command -V", "type", "awk",
 }
 
 // writeFlags are options that make an otherwise harmless command write or
@@ -72,6 +73,9 @@ func hasWriteFlag(st stage) bool {
 	if st.Name() == "sed" {
 		return !sedOnlyPrints(st)
 	}
+	if st.Name() == "awk" {
+		return !awkOnlyReads(st)
+	}
 	if st.Name() == "uniq" && len(positionals(st.Args())) > 1 {
 		return true
 	}
@@ -105,6 +109,57 @@ func sedOnlyPrints(st stage) bool {
 		}
 	}
 	return sedPrintScript.MatchString(script) && slices.Contains(st.Args(), "-n")
+}
+
+// awkWrites are the parts of the awk language that write a file or run a
+// program: print > file, print | "cmd", "cmd" | getline, system().
+var awkWrites = regexp.MustCompile(`[>|]|\bsystem\b|\bfflush\b`)
+
+// awkOnlyReads reports an awk given its program inline, with only field
+// separators and variables as options, whose program writes nothing.
+func awkOnlyReads(st stage) bool {
+	args := st.Args()
+	for i := 0; i < len(args); i++ {
+		a := args[i]
+		switch {
+		case a == "-F" || a == "-v":
+			i++
+		case strings.HasPrefix(a, "-F") || strings.HasPrefix(a, "-v"):
+		case strings.HasPrefix(a, "-"):
+			return false
+		default:
+			return !st.IsDynamic(i+1) && !awkWrites.MatchString(a)
+		}
+	}
+	return false
+}
+
+// runners hand their arguments to a script or a program, which may take
+// --help as its own argument and run.
+var runners = []string{
+	"python", "python3", "node", "bun", "deno", "ruby", "perl", "php", "bash", "sh", "zsh",
+	"npx", "pnpm", "npm", "yarn", "make", "just", "cargo", "go", "sudo", "env", "xargs",
+}
+
+var subcommand = regexp.MustCompile(`^[a-z][a-z0-9-]*$`)
+
+// asksForHelp reports a command, or one of its subcommands, asked only to
+// describe itself: sklp flow --help.
+func asksForHelp(st stage) bool {
+	args := st.Args()
+	if len(args) == 0 || len(st.Writes) > 0 || slices.Contains(runners, st.Name()) {
+		return false
+	}
+	last := args[len(args)-1]
+	if last != "--help" && last != "--version" {
+		return false
+	}
+	for i, a := range args[:len(args)-1] {
+		if st.IsDynamic(i+1) || !subcommand.MatchString(a) || a == "run" || a == "exec" {
+			return false
+		}
+	}
+	return true
 }
 
 func positionals(args []string) []string {
@@ -144,6 +199,9 @@ func isReadOnlyStage(st stage) bool {
 		if slices.Contains(writeFlags, a) {
 			return false
 		}
+	}
+	if asksForHelp(st) {
+		return true
 	}
 	return matchesAnyPrefix(st.String(), readOnlyCommands) && !hasWriteFlag(st) && !runsProgram(st)
 }
