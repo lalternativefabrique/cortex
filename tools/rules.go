@@ -135,7 +135,7 @@ func (r Rule) matchesAnyStage(req Request, root string) bool {
 		return r.Matches(req, root)
 	}
 	for _, st := range stagesOf(req.Action) {
-		if matchesCommand(st.String(), r.Pattern) || mayMatch(st, r.Pattern) {
+		if stageMatches(st, r.Pattern) || mayMatch(st, r.Pattern) {
 			return true
 		}
 	}
@@ -172,7 +172,57 @@ func mayMatch(st stage, pattern string) bool {
 }
 
 func (r Rule) matchesStage(st stage) bool {
-	return r.Tool == "bash" && matchesCommand(st.String(), r.Pattern)
+	return r.Tool == "bash" && stageMatches(st, r.Pattern)
+}
+
+// stageMatches matches a stage to a command pattern. A * inside the pattern
+// stands for any part of a word, or as a word of its own for any words:
+// "curl * http://127.0.0.1*" is curl, any options, then a local address,
+// last. Such a pattern matches word by word, never a word only known when
+// the line runs.
+func stageMatches(st stage, pattern string) bool {
+	inner := strings.TrimSuffix(pattern, " *")
+	if pattern == "*" || !strings.Contains(inner, "*") {
+		return matchesCommand(st.String(), pattern)
+	}
+	if st.HasDynamic() {
+		return false
+	}
+	return matchWords(strings.Fields(pattern), st.Words)
+}
+
+func matchWords(pattern, words []string) bool {
+	if len(pattern) == 0 {
+		return len(words) == 0
+	}
+	if pattern[0] == "*" {
+		for i := 0; i <= len(words); i++ {
+			if matchWords(pattern[1:], words[i:]) {
+				return true
+			}
+		}
+		return false
+	}
+	return len(words) > 0 && matchWord(pattern[0], words[0]) && matchWords(pattern[1:], words[1:])
+}
+
+// matchWord matches one word to a pattern whose * stands for any run of
+// characters, slashes included.
+func matchWord(pattern, word string) bool {
+	head, rest, wild := strings.Cut(pattern, "*")
+	if !wild {
+		return pattern == word
+	}
+	if !strings.HasPrefix(word, head) {
+		return false
+	}
+	word = word[len(head):]
+	for i := 0; i <= len(word); i++ {
+		if matchWord(rest, word[i:]) {
+			return true
+		}
+	}
+	return false
 }
 
 func matchesCommand(line, pattern string) bool {

