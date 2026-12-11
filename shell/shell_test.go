@@ -26,19 +26,60 @@ func TestParseShellReadsWordsRedirectionsAndStages(t *testing.T) {
 
 func TestParseShellRefusesWhatItCannotSeeThrough(t *testing.T) {
 	for _, line := range []string{
-		"echo $(id)", "echo `id`", "echo ${X}", "echo $X", `echo "$X"`,
-		"cat <<EOF\nx\nEOF", "cat <<< x", "diff <(ls) <(ls)",
-		"(cd /; ls)", "{ ls; }", "echo {a,b}",
-		"case x in a) ls;; esac", "while true; do ls", "if true; then ls", "ls; done", "fi",
-		"for 'f' in a; do ls; done", "for f of a; do ls; done", "for f in $(ls); do ls; done",
-		"if true; then ls; fi x", "select f in a; do ls; done",
-		"ls # && rm -rf /", "ls \\\n rm x", "echo 'open",
-		"'rm' -rf x", "r\\m -rf x", "\"git push\" origin",
+		"while true; do ls", "if true; then ls", "ls; done", "fi",
+		"if true; then ls; fi x", "echo 'open",
+		"'rm' -rf x", "r\\m -rf x", "\"git push\" origin", "r* -rf x",
+		"$CMD -rf x", "$(echo rm) -rf x", "${TOOL:-rm} x",
 		"PATH=/tmp/evil ls", "LD_PRELOAD=./x ls", "GIT_SSH_COMMAND=x git fetch", "GOFLAGS=-toolexec=./x go vet",
-		"ls ;; rm x", "&& ls", "ls |", "ls > ", "echo \r",
+		"export PATH=/tmp/evil", "ls > $out", "coproc ls",
+		"ls ;; rm x", "&& ls", "ls |", "ls > ",
 	} {
 		if _, err := Parse(line); err == nil {
 			t.Errorf("%q parsed, want opaque", line)
+		}
+	}
+}
+
+func TestParseShellReadsEveryCommandANestedLineRuns(t *testing.T) {
+	for line, want := range map[string]string{
+		"echo $(id)":                                 "id ; echo $(id)",
+		"echo `id`":                                  "id ; echo `id`",
+		`echo "$X" ${Y}`:                             `echo "$X" ${Y}`,
+		"cat <<EOF\nx $(whoami)\nEOF":                "whoami ; cat",
+		"cat <<< x":                                  "cat",
+		"diff <(ls a) <(ls b)":                       "ls a ; ls b ; diff <(ls a) <(ls b)",
+		"(cd /; ls)":                                 "cd / ; ls",
+		"{ ls; pwd; }":                               "ls ; pwd",
+		"case $x in a) ls;; *) rm y;; esac":          "ls ; rm y",
+		"for f in $(ls); do wc -l $f; done":          "ls ; wc -l $f",
+		"ls # && rm -rf /":                           "ls",
+		"ls \\\n -la":                                "ls -la",
+		"f() { git push; }; f":                       "git push",
+		"bash -c 'go test ./... && rm x'":            "go test ./... ; rm x",
+		"sh -ec \"ls; pwd\"":                         "ls ; pwd",
+		"timeout 60 git push origin":                 "git push origin",
+		"env A=1 B=2 go test ./...":                  "A=1 B=2 go test ./...",
+		"nice -n 10 make":                            "make",
+		"find . -name x | xargs -0 rm -f":            "find . -name x ; rm -f <stdin>",
+		`git commit -m "$(cat <<'EOF'\nfix\nEOF\n)"`: `cat ; git commit -m "$(cat <<'EOF'\nfix\nEOF\n)"`,
+		"[[ -f x ]] && cat x":                        "cat x",
+		"X=$(git rev-parse HEAD); echo $X":           "git rev-parse HEAD ; X=$(git rev-parse HEAD) ; echo $X",
+		"echo {a,b}":                                 "echo {a,b}",
+		"/usr/bin/git -C ../x --no-pager push":       "git push",
+		"git -C $repo status":                        "git status",
+		"./bin/tool x":                               "./bin/tool x",
+	} {
+		stages, err := Parse(line)
+		if err != nil {
+			t.Errorf("%q: %v", line, err)
+			continue
+		}
+		var got []string
+		for _, st := range stages {
+			got = append(got, st.String())
+		}
+		if strings.Join(got, " ; ") != want {
+			t.Errorf("%q read as %q, want %q", line, strings.Join(got, " ; "), want)
 		}
 	}
 }
@@ -96,5 +137,55 @@ func TestParseShellKeepsTheRedirectionOfALoop(t *testing.T) {
 	}
 	if last := stages[len(stages)-1]; len(last.Writes) != 1 || last.Writes[0] != "out.log" {
 		t.Fatalf("the loop's write was lost: %+v", stages)
+	}
+}
+
+func TestParseShellReadsAVariableTheLineSetBefore(t *testing.T) {
+	for line, want := range map[string]string{
+		"S=/tmp/x; cat $S/a > ${S}/b":         "cat /tmp/x/a",
+		"export D=/repo && cd \"$D\" && ls":   "export D=/repo ; cd /repo ; ls",
+		"S=/a; for S in x; do ls $S; done":    "ls $S",
+		"S=/a; if true; then S=/b; fi; ls $S": "true ; ls $S",
+		"T=$(mktemp); ls $T":                  "mktemp ; ls $T",
+	} {
+		stages, err := Parse(line)
+		if err != nil {
+			t.Errorf("%q: %v", line, err)
+			continue
+		}
+		var got []string
+		for _, st := range stages {
+			if c := st.Command(); len(c.Words) > 0 {
+				got = append(got, c.String())
+			}
+		}
+		if strings.Join(got, " ; ") != want {
+			t.Errorf("%q read as %q, want %q", line, strings.Join(got, " ; "), want)
+		}
+	}
+	stages, _ := Parse("S=/tmp/x; cat a > $S/b")
+	if last := stages[len(stages)-1]; len(last.Writes) != 1 || last.Writes[0] != "/tmp/x/b" {
+		t.Errorf("writes %v", last.Writes)
+	}
+}
+
+func TestParseShellSeesTheTestCommandAndHarmlessSettings(t *testing.T) {
+	for _, line := range []string{
+		`[ "$(git branch --show-current)" = main ] && echo ok`,
+		`[[ -n "$f" ]] || ls`,
+		"CARGO_TARGET_DIR=/tmp/t cargo build",
+		"GOFLAGS=-mod=mod go mod tidy",
+		"GIT_EDITOR=true git rebase --continue",
+		"tr '\\0' '\\n' < /proc/$p/environ",
+		"command grep -rn x .",
+	} {
+		if _, err := Parse(line); err != nil {
+			t.Errorf("%q: %v", line, err)
+		}
+	}
+	for _, line := range []string{"GIT_EDITOR=vim git commit", "GOFLAGS=-toolexec=x go vet", "CARGO_BUILD_RUSTC_WRAPPER=x cargo build", "ls [a-z]* > $out"} {
+		if _, err := Parse(line); err == nil {
+			t.Errorf("%q parsed, want opaque", line)
+		}
 	}
 }

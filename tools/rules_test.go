@@ -286,7 +286,7 @@ func TestOnlyListedCommandsRunEvenUnderYes(t *testing.T) {
 		"go build ./...":              Deny,
 		"go test ./... && curl x":     Deny,
 		"rm -r -f /":                  Deny,
-		"sh -c 'go test'":             Deny,
+		"sh -c 'go test'":             Allow,
 		"go test $(rm x)":             Deny,
 	} {
 		d, _ := g.Approve(t.Context(), Request{Tool: "bash", Action: line})

@@ -3,7 +3,6 @@ package tools
 import (
 	"context"
 	"fmt"
-	"github.com/lalternativefabrique/cortex/shell"
 	"os"
 	"path/filepath"
 	"strings"
@@ -136,15 +135,94 @@ func (r Rule) matchesAnyStage(req Request, root string) bool {
 		return r.Matches(req, root)
 	}
 	for _, st := range stagesOf(req.Action) {
-		if matchesCommand(st.String(), r.Pattern) {
+		if stageMatches(st, r.Pattern) || mayMatch(st, r.Pattern) {
 			return true
 		}
 	}
 	return false
 }
 
+// mayMatch says whether a stage with words only known when it runs could
+// become the command the pattern names: its words up to the first such word
+// begin the pattern's. "git $verb origin" may be "git push origin".
+func mayMatch(st stage, pattern string) bool {
+	if !st.HasDynamic() {
+		return false
+	}
+	known := st.StaticPrefix()
+	if len(known) == 0 {
+		return true
+	}
+	words := strings.Fields(normalizeCommand(strings.TrimSuffix(pattern, " *")))
+	if len(words) < len(known) {
+		return matchesCommand(strings.Join(known, " "), pattern)
+	}
+	for i, w := range known {
+		if i == len(known)-1 && strings.HasSuffix(words[i], "*") {
+			if !strings.HasPrefix(w, strings.TrimSuffix(words[i], "*")) {
+				return false
+			}
+			continue
+		}
+		if w != words[i] {
+			return false
+		}
+	}
+	return true
+}
+
 func (r Rule) matchesStage(st stage) bool {
-	return r.Tool == "bash" && matchesCommand(st.String(), r.Pattern)
+	return r.Tool == "bash" && stageMatches(st, r.Pattern)
+}
+
+// stageMatches matches a stage to a command pattern. A * inside the pattern
+// stands for any part of a word, or as a word of its own for any words:
+// "curl * http://127.0.0.1*" is curl, any options, then a local address,
+// last. Such a pattern matches word by word, never a word only known when
+// the line runs.
+func stageMatches(st stage, pattern string) bool {
+	inner := strings.TrimSuffix(pattern, " *")
+	if pattern == "*" || !strings.Contains(inner, "*") {
+		return matchesCommand(st.String(), pattern)
+	}
+	if st.HasDynamic() {
+		return false
+	}
+	return matchWords(strings.Fields(pattern), st.Words)
+}
+
+func matchWords(pattern, words []string) bool {
+	if len(pattern) == 0 {
+		return len(words) == 0
+	}
+	if pattern[0] == "*" {
+		for i := 0; i <= len(words); i++ {
+			if matchWords(pattern[1:], words[i:]) {
+				return true
+			}
+		}
+		return false
+	}
+	return len(words) > 0 && matchWord(pattern[0], words[0]) && matchWords(pattern[1:], words[1:])
+}
+
+// matchWord matches one word to a pattern whose * stands for any run of
+// characters, slashes included.
+func matchWord(pattern, word string) bool {
+	head, rest, wild := strings.Cut(pattern, "*")
+	if !wild {
+		return pattern == word
+	}
+	if !strings.HasPrefix(word, head) {
+		return false
+	}
+	word = word[len(head):]
+	for i := 0; i <= len(word); i++ {
+		if matchWord(rest, word[i:]) {
+			return true
+		}
+	}
+	return false
 }
 
 func matchesCommand(line, pattern string) bool {
@@ -278,11 +356,6 @@ func (g *GatedApprover) Check(req Request) Check {
 	if g.touchesProtected(req) {
 		return Check{Verdict: Refused, Reason: RefusedProtected}
 	}
-	if req.Tool == "bash" {
-		if what, nested := shell.Nested(req.Action); nested {
-			return Check{Verdict: Refused, Reason: RefusedNested(what)}
-		}
-	}
 	if g.isDenied(req) {
 		return Check{Verdict: Refused, Reason: RefusedByRule}
 	}
@@ -411,7 +484,22 @@ func (g *GatedApprover) isAllowed(req Request) bool {
 	return true
 }
 
+// inertBuiltins are the shell's own words that run no program and touch no
+// file: they steer the line, set its options or its variables.
+var inertBuiltins = map[string]bool{
+	"break": true, "continue": true, "exit": true, "return": true, "true": true, "false": true, ":": true,
+	"shift": true, "wait": true, "set": true, "unset": true, "export": true, "local": true, "declare": true,
+	"typeset": true, "readonly": true, "pushd": true, "popd": true, "dirs": true, "read": true,
+}
+
+func isInert(st stage) bool {
+	return inertBuiltins[st.Name()] && len(st.Writes) == 0 && len(st.Reads) == 0
+}
+
 func (g *GatedApprover) stageAllowed(st stage) bool {
+	if isInert(st) {
+		return true
+	}
 	for _, r := range g.Rules.Allow {
 		if r.matchesStage(st) {
 			return true
