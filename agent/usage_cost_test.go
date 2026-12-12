@@ -39,3 +39,15 @@ func TestUsageReportsAFreeCallAsFree(t *testing.T) {
 		t.Fatalf("cost=%d ok=%v", cost, ok)
 	}
 }
+
+func TestUsageReadsTheCacheHitWhereverTheProviderReportsIt(t *testing.T) {
+	if got := wire(t, `{"prompt_tokens":20000,"completion_tokens":50,"prompt_tokens_details":{"cached_tokens":16384}}`); got.CachedInput != 16384 {
+		t.Fatalf("OpenAI-style cache hit = %d", got.CachedInput)
+	}
+	if got := wire(t, `{"prompt_tokens":20000,"completion_tokens":50,"prompt_cache_hit_tokens":16384,"prompt_cache_miss_tokens":3616}`); got.CachedInput != 16384 {
+		t.Fatalf("DeepSeek-style cache hit = %d", got.CachedInput)
+	}
+	if got := wire(t, `{"prompt_tokens":20000,"completion_tokens":50}`); got.CachedInput != 0 {
+		t.Fatalf("no cache reported = %d", got.CachedInput)
+	}
+}
