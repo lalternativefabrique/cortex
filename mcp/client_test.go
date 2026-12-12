@@ -383,3 +383,18 @@ func TestListToolsOffersOnlyTheAllowedOnes(t *testing.T) {
 		t.Fatalf("tools = %v, want only %s", tools, all[0].Name())
 	}
 }
+
+func TestBareServerKeepsItsToolNames(t *testing.T) {
+	prefixed := &remoteTool{client: &Client{cfg: cfg{name: "kaiin"}}, descriptor: toolDescriptor{Name: "create_note"}}
+	bare := &remoteTool{client: &Client{cfg: cfg{name: "kaiin", bare: true}}, descriptor: toolDescriptor{Name: "create_note"}}
+
+	if got := prefixed.Name(); got != "kaiin__create_note" {
+		t.Fatalf("prefixed name = %q", got)
+	}
+	if got := bare.Name(); got != "create_note" {
+		t.Fatalf("bare name = %q", got)
+	}
+	if bare.Server() != "kaiin" || prefixed.Server() != "kaiin" {
+		t.Fatal("a tool no longer says which server it belongs to")
+	}
+}

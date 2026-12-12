@@ -60,6 +60,9 @@ type ServerConfig struct {
 	// Tools limits the server's tools to these unprefixed names. Nil offers
 	// all of them; empty offers none.
 	Tools []string `yaml:"tools" json:"tools"`
+	// Bare offers the server's tools under the names the server gives them,
+	// without the "<name>__" prefix. Two tools of one name fail the turn.
+	Bare bool `yaml:"bare" json:"bare"`
 
 	// Timeout caps a single request. Zero means DefaultRequestTimeout.
 	Timeout time.Duration `yaml:"timeout" json:"timeout"`
@@ -124,6 +127,7 @@ type cfg struct {
 	name     string
 	timeout  time.Duration
 	deferred bool
+	bare     bool
 	tools    []string
 }
 
@@ -152,7 +156,7 @@ func Connect(ctx context.Context, sc ServerConfig) (*Client, error) {
 		return nil, err
 	}
 
-	c := &Client{cfg: cfg{name: sc.Name, timeout: sc.Timeout, deferred: sc.Deferred, tools: sc.Tools}, t: t}
+	c := &Client{cfg: cfg{name: sc.Name, timeout: sc.Timeout, deferred: sc.Deferred, bare: sc.Bare, tools: sc.Tools}, t: t}
 	if err := c.handshake(ctx); err != nil {
 		c.Close()
 		return nil, err

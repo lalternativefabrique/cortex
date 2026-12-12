@@ -64,8 +64,14 @@ type remoteTool struct {
 }
 
 func (t *remoteTool) Name() string {
+	if t.client.cfg.bare {
+		return t.descriptor.Name
+	}
 	return t.client.Name() + "__" + t.descriptor.Name
 }
+
+// Server is the name of the MCP server the tool belongs to.
+func (t *remoteTool) Server() string { return t.client.Name() }
 
 func (t *remoteTool) Description() string {
 	desc := strings.TrimSpace(t.descriptor.Description)
