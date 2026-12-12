@@ -27,8 +27,8 @@ type TurnInfo struct {
 	Files    []File
 }
 
-// gateTools asks a before each call of ts. An MCP tool, named
-// <server>__<tool>, is asked as mcp:<server>; any other by its name.
+// gateTools asks a before each call of ts. An MCP tool is asked as
+// mcp:<server>; any other by its name.
 func gateTools(ts []agent.Tool, a tools.Approver, mcpTool bool) []agent.Tool {
 	if a == nil {
 		return ts
@@ -37,12 +37,19 @@ func gateTools(ts []agent.Tool, a tools.Approver, mcpTool bool) []agent.Tool {
 	for i, t := range ts {
 		action := t.Name()
 		if mcpTool {
-			server, _, _ := strings.Cut(t.Name(), "__")
-			action = "mcp:" + server
+			action = "mcp:" + serverOf(t)
 		}
 		out[i] = tools.Gate(t, a, action)
 	}
 	return out
+}
+
+func serverOf(t agent.Tool) string {
+	if served, ok := t.(interface{ Server() string }); ok {
+		return served.Server()
+	}
+	server, _, _ := strings.Cut(t.Name(), "__")
+	return server
 }
 
 // turnTools are the tools one turn is offered before memory and respond:
