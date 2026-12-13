@@ -131,11 +131,18 @@ type wireUsage struct {
 	PromptTokensDetails struct {
 		CachedTokens int `json:"cached_tokens"`
 	} `json:"prompt_tokens_details"`
-	CostEURMicros *int64 `json:"cost_eur_micros"`
+	// PromptCacheHitTokens is where DeepSeek's API reports the cache hit
+	// instead of prompt_tokens_details.
+	PromptCacheHitTokens int    `json:"prompt_cache_hit_tokens"`
+	CostEURMicros        *int64 `json:"cost_eur_micros"`
 }
 
 func (w wireUsage) usage() Usage {
-	u := Usage{Input: w.PromptTokens, Output: w.CompletionTokens, CachedInput: w.PromptTokensDetails.CachedTokens}
+	cached := w.PromptTokensDetails.CachedTokens
+	if cached == 0 {
+		cached = w.PromptCacheHitTokens
+	}
+	u := Usage{Input: w.PromptTokens, Output: w.CompletionTokens, CachedInput: cached}
 	switch {
 	case w.CostEURMicros != nil:
 		u.CostEURMicros = *w.CostEURMicros
