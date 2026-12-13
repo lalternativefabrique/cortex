@@ -1480,8 +1480,10 @@ func (s *eventSink) OnSteer(step int, messages []string) {
 	s.emit(Event{Kind: "steered", Text: strings.Join(messages, "\n")})
 }
 
+// OnError reports what the loop recovered from. The turn goes on, so it is
+// not an "error" event: that kind ends the turn for whoever reads the stream.
 func (s *eventSink) OnError(err error) {
-	s.emit(Event{Kind: "error", Err: err.Error()})
+	s.emit(Event{Kind: "warning", Err: err.Error()})
 }
 
 func writeJSON(w http.ResponseWriter, status int, body any) {
