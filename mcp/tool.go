@@ -29,8 +29,9 @@ type textContent struct {
 }
 
 type callToolResult struct {
-	Content []textContent `json:"content"`
-	IsError bool          `json:"isError"`
+	Content           []textContent  `json:"content"`
+	StructuredContent map[string]any `json:"structuredContent,omitempty"`
+	IsError           bool           `json:"isError"`
 }
 
 // ListTools returns the server's tools, adapted to the agent's interface.
@@ -144,14 +145,12 @@ func (t *remoteTool) Execute(ctx context.Context, args json.RawMessage) (agent.T
 		content = "error: " + content
 	}
 
-	return agent.ToolResult{
-		Content: content,
-		Metadata: map[string]any{
-			"ok":     !result.IsError,
-			"server": t.client.Name(),
-			"tool":   t.descriptor.Name,
-		},
-	}, nil
+	meta := map[string]any{}
+	for k, v := range result.StructuredContent {
+		meta[k] = v
+	}
+	meta["ok"], meta["server"], meta["tool"] = !result.IsError && meta["ok"] != false, t.client.Name(), t.descriptor.Name
+	return agent.ToolResult{Content: content, Metadata: meta}, nil
 }
 
 // rawSchema is a JSON Schema that is already encoded, passed through the

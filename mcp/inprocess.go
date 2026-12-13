@@ -42,8 +42,11 @@ type ToolDescriptor struct {
 
 // ToolResult is what one tool call produced.
 type ToolResult struct {
-	Text    string
-	IsError bool
+	Text string
+	// Structured is the result's structuredContent: what the app shows
+	// beside the text, such as a card awaiting the person's confirmation.
+	Structured map[string]any
+	IsError    bool
 }
 
 // inProcessTransport answers the client's JSON-RPC calls from a Handler,
@@ -104,8 +107,9 @@ func (t *inProcessTransport) callTool(ctx context.Context, params any) (json.Raw
 		return nil, err
 	}
 	return json.Marshal(callToolResult{
-		Content: []textContent{{Type: "text", Text: res.Text}},
-		IsError: res.IsError,
+		Content:           []textContent{{Type: "text", Text: res.Text}},
+		StructuredContent: res.Structured,
+		IsError:           res.IsError,
 	})
 }
 
