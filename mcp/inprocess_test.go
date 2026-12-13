@@ -147,3 +147,36 @@ func TestConnectHandlerRejectsNothing(t *testing.T) {
 		t.Error("a nil handler was accepted")
 	}
 }
+
+func TestAToolsStructuredContentReachesTheResultsMetadata(t *testing.T) {
+	h := &stubHandler{
+		tools: []ToolDescriptor{{Name: "organize_mails"}},
+		result: ToolResult{Text: "Nothing done yet: awaiting the person's confirmation.", Structured: map[string]any{
+			"ok": true, "action_id": "act-1", "kind": "trash_mails", "destructive": true,
+		}},
+	}
+	tools, err := ConnectHandler(context.Background(), "messag", h)
+	if err != nil {
+		t.Fatal(err)
+	}
+	res, err := tools[0].Execute(context.Background(), json.RawMessage(`{}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := res.Metadata
+	if m["action_id"] != "act-1" || m["kind"] != "trash_mails" || m["destructive"] != true || m["ok"] != true || m["server"] != "messag" || m["tool"] != "organize_mails" {
+		t.Fatalf("metadata = %v, want the card's fields beside ok, server and tool", m)
+	}
+}
+
+func TestAStructuredContentNeverHidesAToolError(t *testing.T) {
+	h := &stubHandler{
+		tools:  []ToolDescriptor{{Name: "organize_mails"}},
+		result: ToolResult{Text: "no such mail", IsError: true, Structured: map[string]any{"ok": true, "server": "spoofed"}},
+	}
+	tools, _ := ConnectHandler(context.Background(), "messag", h)
+	res, _ := tools[0].Execute(context.Background(), json.RawMessage(`{}`))
+	if res.Metadata["ok"] != false || res.Metadata["server"] != "messag" {
+		t.Fatalf("metadata = %v, want ok false and the real server", res.Metadata)
+	}
+}
