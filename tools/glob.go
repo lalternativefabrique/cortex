@@ -22,6 +22,8 @@ type GlobConfig struct {
 	MaxResults int
 	// SkipDirs are directory names pruned during the walk.
 	SkipDirs []string
+	// SkipHidden leaves out dot-files and the contents of dot-folders.
+	SkipHidden bool
 }
 
 const DefaultGlobMaxResults = 200
@@ -105,6 +107,12 @@ func (t *globTool) Execute(ctx context.Context, raw json.RawMessage) (agent.Tool
 		}
 		if ctx.Err() != nil {
 			return ctx.Err()
+		}
+		if t.cfg.SkipHidden && IsHidden(t.cfg.Root, path) {
+			if d.IsDir() {
+				return filepath.SkipDir
+			}
+			return nil
 		}
 		if d.IsDir() {
 			if _, pruned := skip[d.Name()]; pruned && path != base {

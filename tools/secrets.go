@@ -65,7 +65,7 @@ var secretCommands = []string{
 
 func secretExposure(req Request, root string) string {
 	for _, prefix := range []string{"read:", "write:", "edit:"} {
-		if path, ok := strings.CutPrefix(req.Scope, prefix); ok && isSecretPath(path) {
+		if path, ok := strings.CutPrefix(req.Scope, prefix); ok && (isSecretPath(path) || isSecretPath(resolveSymlinks(path))) {
 			return "reaches " + filepath.Base(path)
 		}
 	}

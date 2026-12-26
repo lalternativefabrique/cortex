@@ -2,7 +2,6 @@ package serve
 
 import (
 	"context"
-	"path/filepath"
 	"strings"
 
 	"github.com/lalternativefabrique/cortex/tools"
@@ -27,14 +26,5 @@ func (h hiddenRefused) Approve(ctx context.Context, req tools.Request) (tools.De
 }
 
 func isHidden(root, path string) bool {
-	rel, err := filepath.Rel(root, path)
-	if err != nil {
-		return true
-	}
-	for _, part := range strings.Split(filepath.ToSlash(rel), "/") {
-		if strings.HasPrefix(part, ".") && part != "." && part != ".." {
-			return true
-		}
-	}
-	return false
+	return tools.IsHidden(root, path)
 }

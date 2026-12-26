@@ -328,7 +328,7 @@ func assistantTools(cfg Config) []agent.Tool {
 	return []agent.Tool{
 		tools.NewRead(tools.ReadConfig{Root: files, Approver: hiddenRefused{root: files, next: cfg.Approver}}),
 		tools.NewGrep(tools.GrepConfig{Root: files, Approver: hiddenRefused{root: files, next: cfg.Approver}}),
-		tools.NewGlob(tools.GlobConfig{Root: files}),
+		tools.NewGlob(tools.GlobConfig{Root: files, SkipHidden: true}),
 		tools.NewWrite(tools.WriteConfig{Root: cfg.Root, Approver: cfg.Approver}),
 	}
 }

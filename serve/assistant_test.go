@@ -110,6 +110,66 @@ func TestAnAssistantReadsNoHiddenFile(t *testing.T) {
 	}
 }
 
+func TestAnAssistantReachesNoHiddenFileThroughALinkOrASearch(t *testing.T) {
+	files := t.TempDir()
+	for path, body := range map[string]string{".private/key.txt": "hidden-words", "notes/plain.txt": "plain-words"} {
+		full := filepath.Join(files, path)
+		if err := os.MkdirAll(filepath.Dir(full), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(full, []byte(body), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for link, to := range map[string]string{"folder": ".private", "file.txt": ".private/key.txt", "ours": "notes"} {
+		if err := os.Symlink(filepath.Join(files, to), filepath.Join(files, link)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	s, err := New(Config{Root: t.TempDir(), Files: files, Instructions: "You help a person with their day."})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ask := func(name, args string) string {
+		for _, tool := range s.tools {
+			if tool.Name() == name {
+				res, err := tool.Execute(context.Background(), json.RawMessage(args))
+				if err != nil {
+					t.Fatal(err)
+				}
+				return res.Content
+			}
+		}
+		t.Fatalf("no %s tool", name)
+		return ""
+	}
+	for _, withRipgrep := range []bool{true, false} {
+		if !withRipgrep {
+			t.Setenv("PATH", t.TempDir())
+		}
+		for _, call := range [][2]string{
+			{"read", `{"path":"folder/key.txt"}`},
+			{"read", `{"path":"file.txt"}`},
+			{"grep", `{"pattern":"hidden-w","path":"folder"}`},
+			{"grep", `{"pattern":"hidden-w","path":"file.txt"}`},
+			{"grep", `{"pattern":"hidden-w"}`},
+		} {
+			if got := ask(call[0], call[1]); strings.Contains(got, "hidden-words") {
+				t.Errorf("ripgrep %v: %s %s reached a hidden file: %s", withRipgrep, call[0], call[1], got)
+			}
+		}
+		if got := ask("grep", `{"pattern":"plain-w"}`); !strings.Contains(got, "plain-words") {
+			t.Errorf("ripgrep %v: a plain file was not found: %s", withRipgrep, got)
+		}
+	}
+	if got := ask("glob", `{"pattern":"**/*"}`); strings.Contains(got, ".private") || !strings.Contains(got, "notes/plain.txt") {
+		t.Errorf("glob listed %s", got)
+	}
+	if got := ask("read", `{"path":"ours/plain.txt"}`); !strings.Contains(got, "plain-words") {
+		t.Errorf("a link to a plain folder was refused: %s", got)
+	}
+}
+
 func TestAHostToolIsOffered(t *testing.T) {
 	s, err := New(Config{Root: t.TempDir(), Instructions: "x", Tools: []agent.Tool{newReadAttachment(nil, []Attachment{{Name: "a"}})}})
 	if err != nil {

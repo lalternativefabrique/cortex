@@ -52,6 +52,15 @@ func searchNative(ctx context.Context, root, base string, args grepArgs, maxMatc
 		if ctx.Err() != nil {
 			return ctx.Err()
 		}
+		if path != base && strings.HasPrefix(d.Name(), ".") {
+			if d.IsDir() {
+				return filepath.SkipDir
+			}
+			return nil
+		}
+		if d.Type()&fs.ModeSymlink != 0 && path != base {
+			return nil
+		}
 		if d.IsDir() {
 			if _, pruned := skip[d.Name()]; pruned && path != base {
 				return filepath.SkipDir
