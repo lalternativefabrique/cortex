@@ -36,8 +36,10 @@ const (
 
 // Request describes an action awaiting approval.
 type Request struct {
-	// Tool is the tool asking.
+	// Tool is the tool asking, or mcp:<server> for a server's tool.
 	Tool string
+	// Name is the called tool's own name when Tool names its server instead.
+	Name string
 	// Action is a one-line rendering of what will happen, shown to the
 	// operator verbatim.
 	Action string

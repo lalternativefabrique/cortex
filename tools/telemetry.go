@@ -1,6 +1,7 @@
 package tools
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -32,6 +33,8 @@ type TelemetryConfig struct {
 	ProjectID string
 	// Timeout bounds one query. Zero means defaultTelemetryTimeout.
 	Timeout time.Duration
+	// HTTPClient performs the query. Nil uses http.DefaultClient.
+	HTTPClient *http.Client
 }
 
 const (
@@ -141,7 +144,7 @@ func (t *telemetryTool) Execute(ctx context.Context, raw json.RawMessage) (agent
 	req.Header.Set("Authorization", "Bearer "+t.cfg.Token)
 	req.Header.Set("Accept", "application/json")
 
-	resp, err := http.DefaultClient.Do(req)
+	resp, err := cmp.Or(t.cfg.HTTPClient, http.DefaultClient).Do(req)
 	if err != nil {
 		return failure("%s: %v", t.name, err)
 	}

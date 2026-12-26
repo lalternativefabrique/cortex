@@ -82,7 +82,7 @@ func (r ReviewApprover) Approve(ctx context.Context, req Request) (Decision, err
 		System: reviewInstruction(r.Profile.orDefault()),
 		Messages: []agent.Message{{
 			Role:    agent.RoleUser,
-			Content: reviewRequest(agent.PersonRequest(ctx)) + fmt.Sprintf("<action tool=%q>\n%s\n</action>%s", req.Tool, stripShellComments(req.Action), reviewDetail(req)),
+			Content: reviewRequest(agent.PersonRequest(ctx)) + fmt.Sprintf("<action tool=%q>\n%s\n</action>%s", calledTool(req), stripShellComments(req.Action), reviewDetail(req)),
 		}},
 	})
 	if err != nil {
@@ -109,6 +109,13 @@ func (r ReviewApprover) escalate(ctx context.Context, req Request) (Decision, er
 		return Deny, RefusedUncertain
 	}
 	return r.Escalate.Approve(ctx, req)
+}
+
+func calledTool(req Request) string {
+	if req.Name == "" {
+		return req.Tool
+	}
+	return req.Tool + " " + req.Name
 }
 
 func reviewDetail(req Request) string {

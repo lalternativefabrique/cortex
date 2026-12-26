@@ -21,7 +21,11 @@ type gated struct {
 }
 
 func (g *gated) Execute(ctx context.Context, args json.RawMessage) (agent.ToolResult, error) {
-	refused, err := approve(ctx, g.approver, Request{Tool: g.action, Action: string(args)})
+	req := Request{Tool: g.action, Action: string(args)}
+	if name := g.Name(); name != g.action {
+		req.Name = name
+	}
+	refused, err := approve(ctx, g.approver, req)
 	if err != nil {
 		return agent.ToolResult{}, err
 	}

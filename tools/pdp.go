@@ -56,6 +56,9 @@ func (p *PDPApprover) request(req Request) authz.Request {
 	}
 	if req.Scope == "" {
 		out.Action.Properties = map[string]any{"arguments": req.Action}
+		if req.Name != "" {
+			out.Action.Properties["tool"] = req.Name
+		}
 		out.Resource = authz.Resource{Type: p.Product + ":tool", ID: req.Tool}
 		return out
 	}

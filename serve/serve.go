@@ -135,6 +135,10 @@ type Config struct {
 	// Approver gates writes and commands. Nil lets inspection through and
 	// refuses the rest: nobody is there to answer.
 	Approver tools.Approver
+	// ActionGate is asked before what can carry the conversation out or act
+	// for the person: fetch_url, explore_site, and every MCP tool its server
+	// does not call read only. Nil asks nobody.
+	ActionGate tools.Approver
 	// Tools are the host's own, offered beside the built-in ones.
 	Tools []agent.Tool
 	// MCP servers to connect and offer alongside the built-in tools. A
@@ -261,13 +265,13 @@ func New(cfg Config) (*Server, error) {
 		}))
 	}
 	if cfg.PageFetcher != nil {
-		srv.tools = append(srv.tools, tools.NewFetchURL(tools.FetchURLConfig{Fetcher: cfg.PageFetcher}))
+		srv.tools = append(srv.tools, gated(cfg.ActionGate, tools.NewFetchURL(tools.FetchURLConfig{Fetcher: cfg.PageFetcher})))
 	}
 	if cfg.Researcher != nil {
 		srv.tools = append(srv.tools, tools.NewResearch(tools.ResearchConfig{Searcher: cfg.Researcher}))
 	}
 	if cfg.Explorer != nil {
-		srv.tools = append(srv.tools, tools.NewExploreSite(tools.ExploreConfig{Explorer: cfg.Explorer}))
+		srv.tools = append(srv.tools, gated(cfg.ActionGate, tools.NewExploreSite(tools.ExploreConfig{Explorer: cfg.Explorer})))
 	}
 	if weather := (tools.WeatherConfig{Geocoder: cfg.Geocoder, Forecaster: cfg.Forecaster}); weather.Configured() {
 		srv.tools = append(srv.tools, tools.NewWeather(weather))
@@ -280,7 +284,7 @@ func New(cfg Config) (*Server, error) {
 			return nil, fmt.Errorf("mcp: %w", err)
 		}
 		srv.mcpSession = mcpSession
-		srv.tools = append(srv.tools, mcpTools...)
+		srv.tools = append(srv.tools, gateActions(cfg.ActionGate, mcpTools)...)
 	}
 	return srv, nil
 }
@@ -289,7 +293,11 @@ func (s *Server) deferredTools() []agent.Toolset {
 	if s.mcpSession == nil {
 		return nil
 	}
-	return s.mcpSession.Deferred()
+	sets := slices.Clone(s.mcpSession.Deferred())
+	for i := range sets {
+		sets[i].Tools = gateActions(s.cfg.ActionGate, sets[i].Tools)
+	}
+	return sets
 }
 
 func codingTools(cfg Config) []agent.Tool {

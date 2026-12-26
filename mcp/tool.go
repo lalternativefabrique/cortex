@@ -14,6 +14,9 @@ type toolDescriptor struct {
 	Name        string          `json:"name"`
 	Description string          `json:"description"`
 	InputSchema json.RawMessage `json:"inputSchema"`
+	Annotations struct {
+		ReadOnlyHint bool `json:"readOnlyHint,omitempty"`
+	} `json:"annotations,omitzero"`
 }
 
 type listToolsResult struct {
@@ -73,6 +76,9 @@ func (t *remoteTool) Name() string {
 
 // Server is the name of the MCP server the tool belongs to.
 func (t *remoteTool) Server() string { return t.client.Name() }
+
+// ReadOnly is the server's word that the tool changes nothing.
+func (t *remoteTool) ReadOnly() bool { return t.descriptor.Annotations.ReadOnlyHint }
 
 func (t *remoteTool) Description() string {
 	desc := strings.TrimSpace(t.descriptor.Description)

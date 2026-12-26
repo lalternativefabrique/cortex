@@ -25,11 +25,11 @@ type httpTransport struct {
 const maxResponseBytes = 32 << 20
 
 func newHTTPTransport(sc ServerConfig) *httpTransport {
-	return &httpTransport{
-		name: sc.Name,
-		url:  sc.URL,
-		http: &http.Client{Timeout: sc.Timeout},
+	hc := sc.HTTPClient
+	if hc == nil {
+		hc = &http.Client{Timeout: sc.Timeout}
 	}
+	return &httpTransport{name: sc.Name, url: sc.URL, http: hc}
 }
 
 func (t *httpTransport) call(ctx context.Context, method string, params any) (json.RawMessage, error) {
