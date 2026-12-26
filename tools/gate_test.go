@@ -42,7 +42,7 @@ func TestAGatedToolRunsOnlyWhenApproved(t *testing.T) {
 	if inner.calls != 0 || !strings.Contains(res.Content, string(RefusedByRule)) {
 		t.Fatalf("calls %d, content %q: a refused call must not run", inner.calls, res.Content)
 	}
-	if a.got.Tool != "mcp:https://x/mcp" || a.got.Action != `{"q":1}` || a.got.Scope != "" {
+	if a.got.Tool != "mcp:https://x/mcp" || a.got.Name != "echo" || a.got.Action != `{"q":1}` || a.got.Scope != "" {
 		t.Fatalf("request = %+v", a.got)
 	}
 

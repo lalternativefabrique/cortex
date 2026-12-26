@@ -112,3 +112,19 @@ func TestARefusedReadIsAFindingNotACrash(t *testing.T) {
 		t.Errorf("content = %q, want it to say the read was refused", res.Content)
 	}
 }
+
+func TestTheQueryGoesThroughTheCallersClient(t *testing.T) {
+	var reached bool
+	inside := telemetryServer(t, func(http.ResponseWriter, *http.Request) { reached = true })
+	public := httptest.NewServer(http.RedirectHandler(inside.URL, http.StatusFound))
+	t.Cleanup(public.Close)
+
+	stays := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	tool := NewTelemetry(TelemetryConfig{BaseURL: public.URL, ProjectID: "p1", Token: "tok", HTTPClient: stays})[0]
+	if _, err := tool.Execute(context.Background(), nil); err != nil {
+		t.Fatal(err)
+	}
+	if reached {
+		t.Fatal("the redirect was followed")
+	}
+}

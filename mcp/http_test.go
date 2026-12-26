@@ -177,3 +177,19 @@ func TestConnect_KeepsTheServerInstructions(t *testing.T) {
 		t.Fatalf("Instructions() = %q", got)
 	}
 }
+
+func TestConnect_ReachesTheServerThroughTheCallersClient(t *testing.T) {
+	var reached bool
+	inside := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { reached = true }))
+	defer inside.Close()
+	public := httptest.NewServer(http.RedirectHandler(inside.URL, http.StatusTemporaryRedirect))
+	defer public.Close()
+
+	stays := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return errors.New("stays outside") }}
+	if _, err := Connect(context.Background(), ServerConfig{Name: "app", URL: public.URL, HTTPClient: stays}); err == nil {
+		t.Fatal("a redirect the caller's client refuses connected")
+	}
+	if reached {
+		t.Fatal("the redirect was followed")
+	}
+}

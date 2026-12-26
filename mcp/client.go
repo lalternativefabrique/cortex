@@ -20,6 +20,7 @@ import (
 	"fmt"
 	"github.com/lalternativefabrique/cortex/appdir"
 	"io"
+	"net/http"
 	"strings"
 	"time"
 )
@@ -56,6 +57,10 @@ type ServerConfig struct {
 	// inject a fixed secret into every call would defeat the point of a
 	// grant that expires in five minutes.
 	URL string `yaml:"url" json:"url"`
+	// HTTPClient reaches the remote server: a caller that does not choose URL
+	// itself bounds here where a redirect or a name may lead. Nil uses a plain
+	// client bounded by Timeout.
+	HTTPClient *http.Client `yaml:"-" json:"-"`
 
 	// Tools limits the server's tools to these unprefixed names. Nil offers
 	// all of them; empty offers none.
