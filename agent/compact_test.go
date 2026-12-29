@@ -295,3 +295,25 @@ func TestAnUnsummarisedHandoffKeepsOnlyTheEndOfALongTranscript(t *testing.T) {
 		t.Fatalf("notes are %d bytes", len(notes))
 	}
 }
+
+func TestSummaryCompactorEndsTheRetryOnTheAsk(t *testing.T) {
+	carriedOn := CompletionResponse{
+		ToolCalls:  []ToolCall{{ID: "c", Name: "bash", Arguments: json.RawMessage(`{"command":"ls"}`)}},
+		StopReason: "tool_calls",
+	}
+	client := &scriptedClient{responses: []CompletionResponse{carriedOn, {Text: "the summary"}}}
+	c := &SummaryCompactor{Client: client, KeepRecent: 2, KeepFirst: 1}
+	if _, _, _, err := c.Compact(context.Background(), "sys", longHistory(10)); err != nil {
+		t.Fatalf("compaction failed after the model carried the work on: %v", err)
+	}
+	if len(client.calls) != 2 {
+		t.Fatalf("want one retry, got %d calls", len(client.calls))
+	}
+	first, retry := client.calls[0].Messages, client.calls[1].Messages
+	if len(retry) != 1 || !strings.HasSuffix(retry[0].Content, handoffClosingAsk) {
+		t.Fatal("the retry must be one user message ending on the ask to write the handoff")
+	}
+	if strings.Contains(first[0].Content, handoffClosingAsk) {
+		t.Fatal("the first call must keep its prompt, which the provider may have cached")
+	}
+}
